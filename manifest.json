@@ -1,0 +1,25 @@
+{
+  "name": "Crazy Chess",
+  "short_name": "Crazy Chess",
+  "description": "Ajedrez Clásico, Modo Crazy con Súper Fichas y Fichas Variantes, Modo Fiesta y Editor de Posiciones.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0d0f17",
+  "theme_color": "#0d0f17",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,1118 @@
+<!DOCTYPE html>
+<html lang="es" data-board-theme="classic-green" data-piece-style="neo">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0d0f17" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Crazy Chess</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- ================================================================
+         SHARED TOP BAR
+         ================================================================ -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">♞</div>
+        <span>Crazy Chess</span>
+        <span class="brand-badge">Fase 1</span>
+      </div>
+      <div class="topbar-actions">
+        <button id="btn-topbar-sound" class="btn btn-ghost" type="button" title="Activar o silenciar sonido">
+          🔊 Sonido
+        </button>
+        <button id="btn-topbar-settings" class="btn btn-secondary" type="button">
+          🎨 Ajustes visuales
+        </button>
+      </div>
+    </header>
+
+    <!-- ================================================================
+         VIEW 1: MENÚ PRINCIPAL (Default Landing View)
+         ================================================================ -->
+    <main id="view-menu" class="view is-active" aria-label="Menú Principal">
+      <div class="menu-container">
+        <!-- Left: Live Board & Theme Preview -->
+        <aside class="menu-hero-card">
+          <div id="menu-preview-board" class="hero-board-preview" aria-label="Vista previa del tablero"></div>
+          <div class="hero-meta">
+            <span>Tema: <strong id="menu-active-theme-label">Verde Clásico</strong></span>
+            <span>Piezas: <strong id="menu-active-pieces-label">Neo</strong></span>
+          </div>
+        </aside>
+
+        <!-- Right: Main Menu Options -->
+        <section class="menu-actions-column">
+          <div class="menu-heading">
+            <h1>Menú Principal</h1>
+            <p>Elige un modo de juego, personaliza tu tablero o reanuda tu última partida.</p>
+          </div>
+
+          <div class="menu-primary-grid">
+            <button id="btn-mode-classic" class="mode-card is-classic" type="button">
+              <div class="mode-card-header">
+                <div class="mode-icon" aria-hidden="true">♔</div>
+                <span class="mode-pill">Estándar</span>
+              </div>
+              <h2>Jugar Ajedrez Clásico</h2>
+              <p>Reglas oficiales FIDE. Juega en local para 2 jugadores o desafía a un bot.</p>
+            </button>
+
+            <button id="btn-mode-crazy" class="mode-card is-crazy" type="button">
+              <div class="mode-card-header">
+                <div class="mode-icon" aria-hidden="true">⚡</div>
+                <span class="mode-pill">Personalizado</span>
+              </div>
+              <h2>Modo Crazy</h2>
+              <p>Añade Súper Fichas y Fichas Variantes manteniendo control de rival y reloj.</p>
+            </button>
+
+            <button id="btn-mode-party" class="mode-card is-party" type="button">
+              <div class="mode-card-header">
+                <div class="mode-icon" aria-hidden="true">🎉</div>
+                <span class="mode-pill">Submodos</span>
+              </div>
+              <h2>Modo Fiesta</h2>
+              <p>Enfrentamientos por equipos, escuadrones asimétricos y submodos especiales de fiesta.</p>
+            </button>
+          </div>
+
+          <div class="menu-secondary-list">
+            <button id="btn-resume-game" class="menu-row-btn" type="button" disabled>
+              <div class="menu-row-left">
+                <div class="menu-row-icon" aria-hidden="true">▶</div>
+                <div>
+                  <div class="menu-row-title">Reanudar partida</div>
+                  <div id="resume-subtitle" class="menu-row-sub">No hay ninguna partida autoguardada</div>
+                </div>
+              </div>
+              <span id="resume-badge" class="resume-status-badge">Sin datos</span>
+            </button>
+
+            <button id="btn-open-editor" class="menu-row-btn" type="button">
+              <div class="menu-row-left">
+                <div class="menu-row-icon" aria-hidden="true">🧩</div>
+                <div>
+                  <div class="menu-row-title">Editor de Posiciones</div>
+                  <div class="menu-row-sub">Configura tableros personalizados, FEN, Fichas Variantes y Súper Fichas</div>
+                </div>
+              </div>
+              <span class="mode-pill">Abrir</span>
+            </button>
+
+            <button id="btn-open-settings" class="menu-row-btn" type="button">
+              <div class="menu-row-left">
+                <div class="menu-row-icon" aria-hidden="true">🎨</div>
+                <div>
+                  <div class="menu-row-title">Ajustes visuales</div>
+                  <div class="menu-row-sub">5 temas de tablero y 3 estilos de piezas SVG</div>
+                </div>
+              </div>
+              <span class="mode-pill">Personalizar</span>
+            </button>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- ================================================================
+         VIEW 2: VISTA DE PARTIDA JUGABLE
+         ================================================================ -->
+    <section id="view-game" class="view" aria-label="Vista de Partida">
+      <!-- Mobile-Only Compact Top HUD (visible on <= 768px) -->
+      <div id="mobile-game-hud" class="mobile-game-hud" aria-label="Barra superior móvil">
+        <div class="mobile-hud-left">
+          <button id="btn-mobile-menu" class="mobile-hud-icon-btn" type="button" aria-label="Menú y opciones" title="Menú y opciones">☰</button>
+          <button id="btn-mobile-sound" class="mobile-hud-icon-btn" type="button" aria-label="Sonido" title="Activar o silenciar sonido">🔊</button>
+          <span id="mobile-turn-pill" class="mobile-turn-pill">Blancas</span>
+        </div>
+        <div class="mobile-hud-right">
+          <div class="mobile-clocks-group" aria-label="Relojes">
+            <span id="mobile-clock-w" class="mobile-clock-chip is-white">♔ 10:00</span>
+            <span id="mobile-clock-b" class="mobile-clock-chip is-black">♚ 10:00</span>
+          </div>
+          <button id="btn-mobile-history" class="mobile-hud-history-btn" type="button">Historial</button>
+        </div>
+      </div>
+
+      <div class="game-layout">
+        <!-- Left: Visual Evaluation Bar -->
+        <div class="eval-bar-wrap" aria-label="Barra de evaluación">
+          <div id="eval-bar" class="eval-bar" title="Evaluación de la posición">
+            <div id="eval-bar-white" class="eval-bar-white" style="height: 50%"></div>
+            <span id="eval-bar-score" class="eval-bar-score is-white-adv">0.0</span>
+          </div>
+        </div>
+
+        <!-- Center: Players + 8x8 Interactive Board -->
+        <div class="board-stage">
+          <!-- Top Player -->
+          <div id="strip-top" class="player-strip">
+            <div class="player-info">
+              <div id="avatar-top" class="player-avatar" aria-hidden="true">♚</div>
+              <div>
+                <div id="game-top-name" class="player-name">Negras</div>
+                <div id="game-top-rating" class="player-rating">Local</div>
+              </div>
+            </div>
+            <div id="game-clock-top" class="player-clock">10:00</div>
+          </div>
+
+          <!-- Touch 2-Step Ability Confirmation Bar (visible on coarse pointers when target previewed) -->
+          <div id="touch-confirm-bar" class="touch-confirm-bar hidden" role="region" aria-label="Confirmar habilidad">
+            <div class="touch-confirm-info">
+              <span id="touch-confirm-label" class="touch-confirm-label">HABILIDAD</span>
+            </div>
+            <div class="touch-confirm-actions">
+              <button id="btn-touch-confirm-cast" class="btn-touch-cast" type="button">✓ Lanzar</button>
+              <button id="btn-touch-cancel-cast" class="btn-touch-cancel" type="button">✕ Cancelar</button>
+            </div>
+          </div>
+
+          <!-- Board -->
+          <div id="game-board-container" class="game-board-frame" aria-label="Tablero de partida"></div>
+
+          <!-- Bottom Player -->
+          <div id="strip-bottom" class="player-strip">
+            <div class="player-info">
+              <div id="avatar-bottom" class="player-avatar" aria-hidden="true">♔</div>
+              <div>
+                <div id="game-bottom-name" class="player-name">Blancas</div>
+                <div id="game-bottom-rating" class="player-rating">Local</div>
+              </div>
+            </div>
+            <div id="game-clock-bottom" class="player-clock">10:00</div>
+          </div>
+        </div>
+
+        <!-- Right: Status, History, Move List, Piece Inspector & Controls -->
+        <aside class="game-sidebar">
+          <div id="game-status-banner" class="status-banner">
+            <span id="game-status-text">Turno de Blancas</span>
+            <span id="game-mode-badge" class="mode-pill">Clásico</span>
+          </div>
+
+          <!-- Snapshot History & Board Controls -->
+          <div class="history-toolbar" role="toolbar" aria-label="Controles de historial y tablero">
+            <button id="btn-hist-start" class="tool-icon-btn" type="button" title="Inicio (Inicio / ↑)">|&lt;</button>
+            <button id="btn-hist-prev" class="tool-icon-btn" type="button" title="Jugada anterior (←)">&lt;</button>
+            <button id="btn-hist-next" class="tool-icon-btn" type="button" title="Jugada siguiente (→)">&gt;</button>
+            <button id="btn-hist-end" class="tool-icon-btn" type="button" title="Posición actual (Fin / ↓)">&gt;|</button>
+            <button id="btn-undo-move" class="tool-icon-btn" type="button" title="Deshacer jugada (Ctrl+Z)">↶</button>
+            <button id="btn-flip-board" class="tool-icon-btn" type="button" title="Girar tablero (F)">⇅</button>
+          </div>
+
+          <!-- Move List -->
+          <div id="move-list-box" class="move-list-box" aria-label="Lista de jugadas">
+            <div class="move-list-empty">Haz clic o arrastra una pieza para empezar.</div>
+          </div>
+
+          <!-- Ryomen Sukuna Ability Menu (visible when active Sukuna is selected) -->
+          <div id="sukuna-ability-panel" class="sukuna-panel hidden" aria-label="Panel de Ryomen Sukuna">
+            <div class="necro-header">
+              <div id="sukuna-portrait-frame" class="gojo-portrait-frame sukuna-portrait-frame"></div>
+              <div>
+                <div class="sukuna-grade-tag">SPECIAL GRADE</div>
+                <div class="sukuna-title">RYOMEN SUKUNA</div>
+              </div>
+            </div>
+
+            <div class="gojo-stat-block">
+              <div class="gojo-stat-row">
+                <span>ESCUDO</span>
+                <span id="sukuna-shield-status" class="sukuna-shield-val">ACTIVO (1 HP)</span>
+              </div>
+              <div class="gojo-bar-track">
+                <div id="sukuna-shield-fill" class="sukuna-shield-fill" style="width: 100%"></div>
+              </div>
+            </div>
+
+            <div class="gojo-stat-block">
+              <div class="gojo-stat-row">
+                <span>DEDOS DE SUKUNA</span>
+                <span id="sukuna-fingers-text" class="sukuna-fingers-val">0/20 DEDOS</span>
+              </div>
+              <div class="gojo-bar-track">
+                <div id="sukuna-fingers-fill" class="sukuna-fingers-fill" style="width: 0%"></div>
+              </div>
+            </div>
+
+            <div id="sukuna-targeting-tip" class="sukuna-targeting-tip hidden">
+              <span id="sukuna-targeting-label">Apuntando...</span>
+              <button id="btn-cancel-targeting" class="btn btn-ghost btn-sm" type="button">Esc</button>
+            </div>
+
+            <div class="sukuna-section-label">TÉCNICAS MALDITAS</div>
+            <div class="gojo-tech-grid">
+              <button
+                id="btn-ability-dismantle"
+                class="sukuna-skill-btn sukuna-tip-left"
+                type="button"
+                title="Corte de 4 casillas en 1 de 8 direcciones (pasa sobre el Rey)."
+                data-tooltip="Corte de 4 casillas en 1 de 8 direcciones (pasa sobre el Rey)."
+              >
+                <span class="sukuna-skill-tag">DIRECTO · LÍNEA</span>
+                <span class="sukuna-skill-name">DISMANTLE</span>
+                <span class="sukuna-skill-cost">5 DEDOS</span>
+              </button>
+
+              <button
+                id="btn-ability-fuga"
+                class="sukuna-skill-btn sukuna-tip-right"
+                type="button"
+                title="Proyectil en 8 direcciones (sin saltar piezas) que detona un área 3×3 al primer impacto y deja llamas 2 turnos. Reyes inmunes."
+                data-tooltip="Proyectil en 8 direcciones (sin saltar piezas) que detona un área 3×3 al primer impacto y deja llamas 2 turnos. Reyes inmunes."
+              >
+                <span class="sukuna-skill-tag">DIRECTO · 3×3</span>
+                <span class="sukuna-skill-name">FUGA</span>
+                <span class="sukuna-skill-cost">10 DEDOS</span>
+              </button>
+
+              <button
+                id="btn-ability-shrine"
+                class="sukuna-skill-btn sukuna-skill-btn--full"
+                type="button"
+                title="Dominio 5×5 durante 3 turnos · Restaura el Escudo de esta pieza si estaba roto."
+                data-tooltip="Dominio 5×5 durante 3 turnos · Restaura el Escudo de esta pieza si estaba roto."
+              >
+                <span class="sukuna-skill-tag">DIRECTO · 5×5</span>
+                <span class="sukuna-skill-name">MALEVOLENT SHRINE</span>
+                <span class="sukuna-skill-cost">20 DEDOS</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Satoru Gojo Side Panel (visible when Gojo is selected or in post-capture) -->
+          <div id="gojo-ability-panel" class="gojo-panel hidden" aria-label="Panel de Satoru Gojo">
+            <div class="gojo-header">
+              <div id="gojo-portrait-frame" class="gojo-portrait-frame"></div>
+              <div>
+                <div class="gojo-grade-tag">SÚPER FICHA</div>
+                <div class="gojo-title">SATORU GOJO</div>
+              </div>
+            </div>
+
+            <div class="gojo-stat-block">
+              <div class="gojo-stat-row">
+                <span>ESCUDO</span>
+                <span id="gojo-shield-status" class="gojo-shield-val">ACTIVO</span>
+              </div>
+              <div class="gojo-bar-track">
+                <div id="gojo-shield-fill" class="gojo-shield-fill" style="width: 100%"></div>
+              </div>
+            </div>
+
+            <div class="gojo-stat-block">
+              <div class="gojo-stat-row">
+                <span>ENERGÍA MALDITA</span>
+                <span id="gojo-energy-text" class="gojo-energy-val">0/20 PTS</span>
+              </div>
+              <div class="gojo-bar-track">
+                <div id="gojo-energy-fill" class="gojo-energy-fill" style="width: 0%"></div>
+              </div>
+            </div>
+
+            <div id="gojo-targeting-tip" class="gojo-targeting-tip hidden">
+              <span id="gojo-targeting-label">Orienta el área con el cursor y haz clic</span>
+              <button id="btn-cancel-gojo-targeting" class="btn btn-ghost btn-sm" type="button">Esc</button>
+            </div>
+
+            <div class="gojo-section-label">TÉCNICAS DE GOJO</div>
+            <div class="gojo-tech-grid">
+              <button id="btn-gojo-red" class="gojo-tech-btn" type="button" title="Acción directa de turno (5 PTS). Proyectil tipo Dama (máx. 6 casillas, sin saltar piezas) hasta la primera ficha: golpea impacto, 1 casilla detrás y 2 laterales.">
+                <span class="gojo-orb is-red" aria-hidden="true"></span>
+                <span class="gojo-tech-info">
+                  <span class="gojo-tech-name">ROJO (6)</span>
+                  <span id="gojo-red-sub" class="gojo-tech-cost">5 PTS · Directo</span>
+                </span>
+              </button>
+
+              <button id="btn-gojo-blue" class="gojo-tech-btn" type="button" title="Solo post-captura (10 PTS). Elige como centro la casilla de Gojo o cualquiera de las 8 adyacentes para detonar un área 3×3.">
+                <span class="gojo-orb is-blue" aria-hidden="true"></span>
+                <span class="gojo-tech-info">
+                  <span class="gojo-tech-name">AZUL (3×3)</span>
+                  <span id="gojo-blue-sub" class="gojo-tech-cost">10 PTS · Captura</span>
+                </span>
+              </button>
+
+              <button id="btn-gojo-rct" class="gojo-tech-btn" type="button" title="Solo post-captura (15 PTS). Restaura el Escudo de Gojo si estaba roto.">
+                <span class="gojo-rct-icon" aria-hidden="true">+</span>
+                <span class="gojo-tech-info">
+                  <span class="gojo-tech-name">RCT HEAL</span>
+                  <span id="gojo-rct-sub" class="gojo-tech-cost">15 PTS · Captura</span>
+                </span>
+              </button>
+
+              <button id="btn-gojo-purple" class="gojo-tech-btn" type="button" title="Solo post-captura (20 PTS). Elige como centro la casilla de Gojo o cualquiera de las 8 adyacentes para detonar un área masiva 5×5.">
+                <span class="gojo-orb is-purple" aria-hidden="true"></span>
+                <span class="gojo-tech-info">
+                  <span class="gojo-tech-name">PURPLE (5×5)</span>
+                  <span id="gojo-purple-sub" class="gojo-tech-cost">20 PTS · Captura</span>
+                </span>
+              </button>
+            </div>
+
+            <div id="gojo-post-capture-bar" class="gojo-post-capture-bar hidden">
+              <button id="btn-gojo-end-turn" class="btn btn-secondary btn-sm" type="button">
+                Finalizar turno (sin técnica)
+              </button>
+            </div>
+          </div>
+
+          <!-- El Nigromante Side Panel (3 Vertical Blocks) -->
+          <div id="necromancer-ability-panel" class="necro-panel hidden" aria-label="Panel de El Nigromante">
+            <!-- Block 1: Header + 2-segment Magic Shield + Cursed Magic -->
+            <div class="necro-header">
+              <div id="necro-portrait-frame" class="gojo-portrait-frame"></div>
+              <div>
+                <div class="necro-grade-tag">SPECIAL GRADE</div>
+                <div class="necro-title">NIGROMANTE</div>
+              </div>
+            </div>
+
+            <div class="gojo-stat-block">
+              <div class="gojo-stat-row">
+                <span>MAGIC SHIELD</span>
+                <span id="necro-shield-status" class="necro-shield-val">2/2 HP</span>
+              </div>
+              <div class="necro-shield-segments">
+                <div id="necro-shield-seg-1" class="necro-shield-seg is-full"></div>
+                <div id="necro-shield-seg-2" class="necro-shield-seg is-full"></div>
+              </div>
+            </div>
+
+            <div class="gojo-stat-block">
+              <div class="gojo-stat-row">
+                <span>CURSED MAGIC</span>
+                <span id="necro-magic-text" class="necro-magic-val">0/20 PTS</span>
+              </div>
+              <div class="gojo-bar-track">
+                <div id="necro-magic-fill" class="necro-magic-fill" style="width: 0%"></div>
+              </div>
+            </div>
+
+            <div id="necro-targeting-tip" class="gojo-targeting-tip hidden">
+              <span id="necro-targeting-label">Selecciona objetivo en el tablero</span>
+              <button id="btn-cancel-necro-targeting" class="btn btn-ghost btn-sm" type="button">Esc</button>
+            </div>
+
+            <!-- Block 2: NECROMANCY SKILLS (3 + 2 grid) -->
+            <div class="necro-section-label">NECROMANCY SKILLS</div>
+            <div class="necro-skills-row-3">
+              <button id="btn-necro-extramove" class="necro-skill-btn" type="button" title="Post-movimiento (3 PTS). Permite 1 movimiento legal extra con cualquier Zombi aliado.">
+                <span class="necro-skill-tag">POST-MOVE</span>
+                <span class="necro-skill-name">EXTRAMOVE</span>
+                <span class="necro-skill-cost">3 PTS</span>
+              </button>
+
+              <button id="btn-necro-dark-sphere" class="necro-skill-btn" type="button" title="Acción directa (5 PTS). Proyectil en 8 direcciones: destruye sin escudo o rompe escudo y controla 1 turno.">
+                <span class="necro-skill-tag">DIRECTO</span>
+                <span class="necro-skill-name">DARK SPHERE</span>
+                <span class="necro-skill-cost">5 PTS</span>
+              </button>
+
+              <button id="btn-necro-launch" class="necro-skill-btn" type="button" title="Pre o Post-movimiento (10 PTS). Lanza un Zombi aliado en rango 2×1 en línea recta/diagonal y detona 3×3.">
+                <span class="necro-skill-tag">PRE / POST</span>
+                <span class="necro-skill-name">LAUNCH</span>
+                <span class="necro-skill-cost">10 PTS</span>
+              </button>
+            </div>
+
+            <div class="necro-skills-row-2">
+              <button id="btn-necro-revive" class="necro-skill-btn" type="button" title="Acción directa (10 PTS). Revive cualquier ficha caída de la partida (aliada o enemiga) en rango 2×1.">
+                <span class="necro-skill-name">REVIVE</span>
+                <span class="necro-skill-cost">10 PTS</span>
+              </button>
+
+              <button id="btn-necro-shield" class="necro-skill-btn" type="button" title="Acción directa (10 PTS). Restaura el Escudo Mágico a 2/2 HP.">
+                <span class="necro-skill-name">MAGIC SHIELD</span>
+                <span class="necro-skill-cost">10 PTS</span>
+              </button>
+            </div>
+
+            <div id="necro-post-move-bar" class="gojo-post-capture-bar hidden">
+              <button id="btn-necro-end-turn" class="btn btn-secondary btn-sm" type="button">
+                Finalizar turno
+              </button>
+            </div>
+
+            <!-- Block 3: SOUL VAULT (Horizontal Scroll Tray) -->
+            <div class="necro-section-label">SOUL VAULT (INVOCACIÓN)</div>
+            <div id="necro-soul-vault-tray" class="necro-vault-tray" aria-label="Soul Vault de enemigos derrotados">
+              <span class="necro-vault-empty">Derrota fichas enemigas para almacenar sus almas</span>
+            </div>
+          </div>
+
+          <!-- El Soberano Side Panel -->
+          <div id="sovereign-ability-panel" class="sov-panel hidden" aria-label="Panel de El Soberano">
+            <div class="necro-header">
+              <div id="sov-portrait-frame" class="gojo-portrait-frame"></div>
+              <div>
+                <div class="sov-grade-tag">SPECIAL GRADE</div>
+                <div class="sov-title">EL SOBERANO</div>
+              </div>
+            </div>
+
+            <div class="gojo-stat-block">
+              <div class="gojo-stat-row">
+                <span>ESCUDO</span>
+                <span id="sov-shield-status" class="gojo-shield-val">ACTIVO</span>
+              </div>
+              <div class="gojo-bar-track">
+                <div id="sov-shield-fill" class="gojo-shield-fill" style="width: 100%"></div>
+              </div>
+            </div>
+
+            <div class="gojo-stat-block">
+              <div class="gojo-stat-row">
+                <span>AUTORIDAD IMPERIAL</span>
+                <span id="sov-auth-text" class="sov-auth-val">0/20 PTS</span>
+              </div>
+              <div class="gojo-bar-track">
+                <div id="sov-auth-fill" class="sov-auth-fill" style="width: 0%"></div>
+              </div>
+            </div>
+
+            <div id="sov-targeting-tip" class="gojo-targeting-tip hidden">
+              <span id="sov-targeting-label">Selecciona objetivo en el tablero</span>
+              <button id="btn-cancel-sov-targeting" class="btn btn-ghost btn-sm" type="button">Esc</button>
+            </div>
+
+            <div class="sov-section-label">ÓRDENES IMPERIALES</div>
+            <div class="gojo-tech-grid">
+              <button id="btn-sov-ascension" class="sov-skill-btn" type="button" title="Acción directa (5 PTS). Evoluciona una ficha Vanilla aliada en rango 3×3 o 2×1 a su Variante y la Exalta.">
+                <span class="sov-skill-tag">DIRECTO</span>
+                <span class="sov-skill-name">ASCENSIÓN</span>
+                <span class="sov-skill-cost">5 PTS</span>
+              </button>
+
+              <button id="btn-sov-aegis" class="sov-skill-btn" type="button" title="Post-movimiento (8 PTS). Otorga 1 HP de Escudo a un aliado adyacente (3×3) o restaura el Escudo de El Soberano.">
+                <span class="sov-skill-tag">POST-MOVE</span>
+                <span class="sov-skill-name">ÉGIDA REAL</span>
+                <span class="sov-skill-cost">8 PTS</span>
+              </button>
+
+              <button id="btn-sov-assault" class="sov-skill-btn" type="button" title="Post-movimiento (10 PTS). Comanda a una ficha aliada Exaltada en rango 3×3 o 2×1 para realizar 1 movimiento inmediato.">
+                <span class="sov-skill-tag">POST-MOVE</span>
+                <span class="sov-skill-name">ORDEN DE ASALTO</span>
+                <span class="sov-skill-cost">10 PTS</span>
+              </button>
+
+              <button id="btn-sov-glory" class="sov-skill-btn" type="button" title="Acción directa (20 PTS). Onda 5×5 centrada en El Soberano: evoluciona aliados Vanilla, otorga Escudo y Exalta a todos.">
+                <span class="sov-skill-tag">DIRECTO · 5×5</span>
+                <span class="sov-skill-name">GLORIA IMPERIAL</span>
+                <span class="sov-skill-cost">20 PTS</span>
+              </button>
+            </div>
+
+            <div id="sov-post-move-bar" class="gojo-post-capture-bar hidden">
+              <button id="btn-sov-end-turn" class="btn btn-secondary btn-sm" type="button">
+                Finalizar turno
+              </button>
+            </div>
+          </div>
+
+          <!-- Piece Inspector -->
+          <div id="piece-inspector" class="inspector-card" aria-label="Inspector de Ficha">
+            <div class="inspector-header">
+              <div id="inspector-icon" class="inspector-icon" aria-hidden="true"></div>
+              <div class="inspector-header-copy">
+                <div id="inspector-name" class="inspector-title">Inspector de Ficha</div>
+                <div id="inspector-value" class="inspector-meta">Selecciona una pieza</div>
+              </div>
+              <button id="btn-inspector-info" class="inspector-info-btn" type="button" title="Ver detalles y pasivas" aria-label="Información de la pieza">ⓘ</button>
+            </div>
+            <div id="inspector-summary" class="inspector-summary">Clic en cualquier pieza del tablero</div>
+            <p id="inspector-desc" class="inspector-desc">
+              Muestra nombre, valor material, patrón de movimiento y habilidades especiales. Clic derecho en el tablero para marcar casillas o dibujar flechas.
+            </p>
+          </div>
+
+          <!-- Match Actions: Hint, Draw, Resign, FEN/PGN -->
+          <div class="game-action-row is-four">
+            <button id="btn-hint-move" class="btn btn-secondary btn-sm" type="button" title="Sugerir mejor jugada (H)">💡 Pista (H)</button>
+            <button id="btn-offer-draw" class="btn btn-secondary btn-sm" type="button">½ Tablas</button>
+            <button id="btn-resign" class="btn btn-danger btn-sm" type="button">🏳 Rendirse</button>
+            <button id="btn-open-fen-pgn" class="btn btn-secondary btn-sm" type="button">FEN/PGN</button>
+          </div>
+
+          <div class="match-summary-box">
+            <div class="summary-row">
+              <span>Rival</span>
+              <strong id="summary-opponent">2 Jugadores</strong>
+            </div>
+            <div class="summary-row">
+              <span>Motor IA</span>
+              <strong id="summary-ai-engine">WASM 3200</strong>
+            </div>
+            <div class="summary-row">
+              <span>Reloj</span>
+              <strong id="summary-time">10+0</strong>
+            </div>
+            <div id="summary-crazy-row" class="summary-row hidden">
+              <span>Piezas Crazy</span>
+              <strong id="summary-crazy-pieces">Ninguna</strong>
+            </div>
+          </div>
+
+          <div class="sidebar-actions">
+            <button id="btn-back-to-menu" class="btn btn-primary" type="button">
+              ← Volver al Menú Principal
+            </button>
+            <button id="btn-new-rematch" class="btn btn-secondary btn-sm" type="button">
+              ↻ Nueva partida (misma config)
+            </button>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         VIEW 3: EDITOR DE POSICIONES
+         ================================================================ -->
+    <section id="view-editor" class="view" aria-label="Editor de Posiciones">
+      <div class="editor-layout">
+        <!-- Left: Board + Quick Board Actions -->
+        <div class="editor-board-column">
+          <div id="editor-board-container" class="game-board-frame" aria-label="Tablero del editor"></div>
+
+          <div class="editor-quick-bar">
+            <button id="btn-editor-reset" class="btn btn-secondary btn-sm" type="button">
+              ♟ Posición inicial
+            </button>
+            <button id="btn-editor-clear" class="btn btn-secondary btn-sm" type="button">
+              🗑 Vaciar tablero
+            </button>
+            <button id="btn-editor-flip" class="btn btn-secondary btn-sm" type="button">
+              ⇅ Girar tablero
+            </button>
+          </div>
+        </div>
+
+        <!-- Right: Palette + Match Setup + Validation + Play -->
+        <aside class="editor-sidebar">
+          <div class="editor-sidebar-header">
+            <h2>Editor de Posiciones</h2>
+            <p>Clic o arrastra piezas al tablero. Clic derecho sobre una casilla para borrar.</p>
+          </div>
+
+          <!-- Categorized Piece Palette (Vanilla, Variantes, Súper Fichas) -->
+          <div id="editor-palette-sections" class="editor-palette-sections" aria-label="Paleta de fichas por categoría"></div>
+
+          <!-- Eraser Tool -->
+          <button id="btn-editor-eraser" class="editor-tool-btn" type="button">
+            🧹 Herramienta Goma / Borrar (o clic derecho)
+          </button>
+
+          <!-- Turn & Castling -->
+          <div class="editor-config-grid">
+            <div class="field-group">
+              <span class="field-label">Turno inicial</span>
+              <div class="segmented-control">
+                <button id="btn-editor-turn-w" class="seg-btn is-selected" type="button">♔ Blancas</button>
+                <button id="btn-editor-turn-b" class="seg-btn" type="button">♚ Negras</button>
+              </div>
+            </div>
+
+            <div class="field-group">
+              <span class="field-label">Enroques permitidos</span>
+              <div class="castling-grid">
+                <label class="check-pill"><input id="chk-castle-wk" type="checkbox" checked /> B: O-O</label>
+                <label class="check-pill"><input id="chk-castle-wq" type="checkbox" checked /> B: O-O-O</label>
+                <label class="check-pill"><input id="chk-castle-bk" type="checkbox" checked /> N: O-O</label>
+                <label class="check-pill"><input id="chk-castle-bq" type="checkbox" checked /> N: O-O-O</label>
+              </div>
+            </div>
+          </div>
+
+          <!-- Opponent & Time Control -->
+          <div class="editor-config-grid">
+            <div class="field-group">
+              <label class="field-label" for="editor-opponent-select">Oponente</label>
+              <select id="editor-opponent-select" class="cc-select"></select>
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="editor-time-select">Control de tiempo</label>
+              <select id="editor-time-select" class="cc-select"></select>
+            </div>
+          </div>
+
+          <!-- Special Rules Toggles -->
+          <div class="rules-toggle-grid">
+            <label
+              class="rule-toggle-card"
+              title="Si está desactivado, las Súper Fichas empiezan sin Escudo y ninguna habilidad puede restaurarlo."
+            >
+              <input id="chk-editor-special-shields" type="checkbox" checked />
+              <div class="rule-toggle-copy">
+                <strong>Activar escudos en Súper Fichas</strong>
+                <span>Comienzan con Escudo Activo y pueden restaurarlo con habilidades.</span>
+              </div>
+            </label>
+
+            <label
+              id="wrap-editor-shield-bypass"
+              class="rule-toggle-card"
+              title="Si está activo, una Súper Ficha con Escudo dando jaque solo puede ser capturada si el rival no tiene otra jugada legal."
+            >
+              <input id="chk-editor-shield-bypass" type="checkbox" checked />
+              <div class="rule-toggle-copy">
+                <strong>Romper escudo solo como última defensa ante mate</strong>
+                <span>El Escudo solo cede ante jaque si no existe otra jugada legal para escapar.</span>
+              </div>
+            </label>
+
+            <label
+              class="rule-toggle-card"
+              title="Si está activo, cualquier captura aliada suma Dedos / PTS a tus Súper Fichas vivas (tope 20)."
+            >
+              <input id="chk-editor-allied-points" type="checkbox" checked />
+              <div class="rule-toggle-copy">
+                <strong>Ganar PTS / Dedos con cualquier captura aliada</strong>
+                <span>Todas tus Súper Fichas vivas ganan puntos con cualquier captura aliada (activado por defecto).</span>
+              </div>
+            </label>
+          </div>
+
+          <!-- Validation Alert -->
+          <div id="editor-validation-msg" class="editor-alert hidden" role="alert"></div>
+
+          <!-- Actions -->
+          <div class="sidebar-actions">
+            <button id="btn-editor-play" class="btn btn-primary btn-lg" type="button">
+              ▶ Jugar desde esta posición
+            </button>
+            <button id="btn-editor-back" class="btn btn-secondary" type="button">
+              ← Volver al Menú Principal
+            </button>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         VIEW 4: MODO FIESTA (Hub de Submodos)
+         ================================================================ -->
+    <section id="view-party-hub" class="view" aria-label="Modo Fiesta">
+      <div class="party-shell">
+        <div class="party-header">
+          <div>
+            <span class="party-kicker">🎉 MODO FIESTA</span>
+            <h1>Elige un submodo de fiesta</h1>
+            <p>Modos arcade y enfrentamientos especiales listos para jugar al instante.</p>
+          </div>
+          <button id="btn-party-hub-back" class="btn btn-secondary" type="button">
+            ← Volver al Menú Principal
+          </button>
+        </div>
+
+        <div class="party-submodes-grid">
+          <button id="btn-party-presets" class="party-submode-card is-active-submode" type="button">
+            <div class="party-submode-top">
+              <div class="party-submode-icon" aria-hidden="true">⚔️</div>
+              <span class="mode-pill">Disponible</span>
+            </div>
+            <h2>Partida Presets</h2>
+            <p>Enfrenta equipos personalizados y escuadrones especiales entre sí (Clásico, Variantes_1, Gojo-Squad y Sukuna-Squad).</p>
+            <div class="party-submode-tags">
+              <span>Asimétrico o Espejo</span>
+              <span>2P Local o Bot</span>
+              <span>Energía configurable</span>
+            </div>
+          </button>
+
+          <div class="party-submode-card is-coming-soon" aria-disabled="true">
+            <div class="party-submode-top">
+              <div class="party-submode-icon" aria-hidden="true">🎲</div>
+              <span class="resume-status-badge">Próximamente</span>
+            </div>
+            <h2>Más submodos en camino</h2>
+            <p>Esta sala modular permitirá añadir nuevos modos de fiesta como Draft, Batalla de Jefes y Retos Relámpago.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         VIEW 5: PARTIDA PRESETS (Configuración)
+         ================================================================ -->
+    <section id="view-party-presets" class="view" aria-label="Configurar Partida Presets">
+      <div class="party-shell presets-shell">
+        <div class="party-header">
+          <div>
+            <span class="party-kicker">⚔️ MODO FIESTA · PARTIDA PRESETS</span>
+            <h1>Configurar Enfrentamiento</h1>
+            <p>Combina cualquier preset para Blancas y Negras, elige rival, reloj y reglas especiales.</p>
+          </div>
+          <button id="btn-presets-back" class="btn btn-secondary" type="button">
+            ← Volver a Modo Fiesta
+          </button>
+        </div>
+
+        <!-- 1. Team Presets Selection -->
+        <div class="presets-teams-row">
+          <div class="presets-team-card">
+            <div class="presets-team-card-head">
+              <span class="presets-side-badge is-w">♔ Equipo Blancas</span>
+              <strong id="presets-white-name">Gojo-Squad</strong>
+            </div>
+            <div id="presets-white-grid" class="choice-grid presets-choice-grid"></div>
+            <div id="presets-white-preview" class="presets-roster-preview"></div>
+          </div>
+
+          <div class="presets-swap-col">
+            <button id="btn-presets-swap" class="presets-swap-btn" type="button" title="Intercambiar equipos">
+              ⇄
+            </button>
+            <span class="presets-vs-label">VS</span>
+          </div>
+
+          <div class="presets-team-card">
+            <div class="presets-team-card-head">
+              <span class="presets-side-badge is-b">♚ Equipo Negras</span>
+              <strong id="presets-black-name">Sukuna-Squad</strong>
+            </div>
+            <div id="presets-black-grid" class="choice-grid presets-choice-grid"></div>
+            <div id="presets-black-preview" class="presets-roster-preview"></div>
+          </div>
+        </div>
+
+        <!-- 2 & 3. Opponent, Bot Options, Time Control & Special Rules -->
+        <div class="presets-config-columns">
+          <!-- Left Column: Rival + Time -->
+          <div class="presets-config-card">
+            <div class="field-group">
+              <span class="field-label">Modo de Rival</span>
+              <div class="segmented-control">
+                <button id="btn-presets-rival-local" class="seg-btn" type="button">👥 2 Jugadores (Local)</button>
+                <button id="btn-presets-rival-bot" class="seg-btn is-selected" type="button">🤖 Contra Bot (IA)</button>
+              </div>
+            </div>
+
+            <div id="presets-bot-options" class="presets-bot-options">
+              <div class="field-group">
+                <span class="field-label">Dificultad del Bot</span>
+                <div id="presets-bot-difficulty-grid" class="choice-grid"></div>
+              </div>
+
+              <div class="field-group">
+                <span class="field-label">Tu Color</span>
+                <div id="presets-player-color-grid" class="segmented-control is-three-col">
+                  <button data-player-color="w" class="seg-btn is-selected" type="button">♔ Blancas</button>
+                  <button data-player-color="b" class="seg-btn" type="button">♚ Negras</button>
+                  <button data-player-color="random" class="seg-btn" type="button">🎲 Aleatorio</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="field-group">
+              <span class="field-label">Ajuste de Tiempo (Reloj)</span>
+              <div id="presets-time-grid" class="choice-grid"></div>
+              <div id="presets-custom-time-row" class="presets-custom-time-row hidden">
+                <label class="presets-num-field">
+                  <span>Minutos</span>
+                  <input id="input-presets-custom-min" type="number" min="0" max="180" value="5" />
+                </label>
+                <label class="presets-num-field">
+                  <span>Incremento (seg)</span>
+                  <input id="input-presets-custom-inc" type="number" min="0" max="120" value="3" />
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Column: Special Rules -->
+          <div class="presets-config-card">
+            <div class="presets-rules-head">
+              <span class="field-label">Reglas Especiales de la Partida</span>
+              <span id="presets-promo-indicator" class="presets-promo-pill">Coronación: 8 piezas</span>
+            </div>
+
+            <div class="rules-toggle-grid">
+              <label class="rule-toggle-card">
+                <input id="chk-presets-special-shields" type="checkbox" checked />
+                <div class="rule-toggle-copy">
+                  <strong>Activar escudos en Súper Fichas</strong>
+                  <span>Comienzan con Escudo Activo y pueden restaurarlo con habilidades.</span>
+                </div>
+              </label>
+
+              <label id="wrap-presets-shield-bypass" class="rule-toggle-card">
+                <input id="chk-presets-shield-bypass" type="checkbox" checked />
+                <div class="rule-toggle-copy">
+                  <strong>Romper escudo solo como última defensa ante mate</strong>
+                  <span>El Escudo solo cede ante jaque si no existe otra jugada legal para escapar.</span>
+                </div>
+              </label>
+
+              <label class="rule-toggle-card">
+                <input id="chk-presets-allied-points" type="checkbox" checked />
+                <div class="rule-toggle-copy">
+                  <strong>Ganar PTS / Dedos con cualquier captura aliada</strong>
+                  <span>Todas tus Súper Fichas vivas ganan puntos con cualquier captura aliada (activado por defecto).</span>
+                </div>
+              </label>
+            </div>
+
+            <div class="field-group">
+              <span class="field-label">Energía / Dedos iniciales</span>
+              <div id="presets-energy-grid" class="segmented-control is-four-col">
+                <button data-energy="0" class="seg-btn is-selected" type="button">0</button>
+                <button data-energy="5" class="seg-btn" type="button">5</button>
+                <button data-energy="10" class="seg-btn" type="button">10</button>
+                <button data-energy="20" class="seg-btn" type="button">20</button>
+              </div>
+            </div>
+
+            <div class="presets-launch-footer">
+              <button id="btn-presets-start" class="btn btn-crazy btn-lg" type="button">
+                ▶ Iniciar Partida Presets
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ==================================================================
+       DIALOG: CONFIGURACIÓN DE PARTIDA (CLÁSICO / CRAZY)
+       ================================================================== -->
+  <dialog id="dialog-match-setup" class="cc-dialog" aria-labelledby="setup-dialog-title">
+    <div class="dialog-header">
+      <h3 id="setup-dialog-title">Configurar Partida</h3>
+      <button id="btn-close-setup" class="btn btn-ghost" type="button" aria-label="Cerrar">✕</button>
+    </div>
+
+    <div class="dialog-body">
+      <div class="field-group">
+        <span class="field-label">Oponente</span>
+        <div id="setup-opponent-grid" class="option-grid"></div>
+      </div>
+
+      <div class="field-group">
+        <span class="field-label">Control de tiempo</span>
+        <div id="setup-time-grid" class="option-grid is-compact"></div>
+      </div>
+
+      <div id="setup-crazy-section" class="field-group hidden">
+        <span class="field-label">Súper Fichas y Fichas Variantes (Modo Crazy)</span>
+        <div id="setup-crazy-grid" class="option-grid"></div>
+
+        <div class="rules-toggle-grid">
+          <label
+            class="rule-toggle-card"
+            title="Si está desactivado, las Súper Fichas empiezan sin Escudo y ninguna habilidad puede restaurarlo."
+          >
+            <input id="chk-setup-special-shields" type="checkbox" checked />
+            <div class="rule-toggle-copy">
+              <strong>Activar escudos en Súper Fichas</strong>
+              <span>Comienzan con Escudo Activo y pueden restaurarlo con habilidades.</span>
+            </div>
+          </label>
+
+          <label
+            id="wrap-setup-shield-bypass"
+            class="rule-toggle-card"
+            title="Si está activo, una Súper Ficha con Escudo dando jaque solo puede ser capturada si el rival no tiene otra jugada legal."
+          >
+            <input id="chk-setup-shield-bypass" type="checkbox" checked />
+            <div class="rule-toggle-copy">
+              <strong>Romper escudo solo como última defensa ante mate</strong>
+              <span>El Escudo solo cede ante jaque si no existe otra jugada legal para escapar.</span>
+            </div>
+          </label>
+
+          <label
+            class="rule-toggle-card"
+            title="Si está activo, cualquier captura aliada suma Dedos / PTS a tus Súper Fichas vivas (tope 20)."
+          >
+            <input id="chk-setup-allied-points" type="checkbox" checked />
+            <div class="rule-toggle-copy">
+              <strong>Ganar PTS / Dedos con cualquier captura aliada</strong>
+              <span>Todas tus Súper Fichas vivas ganan puntos con cualquier captura aliada (activado por defecto).</span>
+            </div>
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <div class="dialog-footer">
+      <button id="btn-cancel-setup" class="btn btn-secondary" type="button">Cancelar</button>
+      <button id="btn-start-match" class="btn btn-primary" type="button">Comenzar Partida</button>
+    </div>
+  </dialog>
+
+  <!-- ==================================================================
+       DIALOG: AJUSTES VISUALES
+       ================================================================== -->
+  <dialog id="dialog-visual-settings" class="cc-dialog" aria-labelledby="settings-dialog-title">
+    <div class="dialog-header">
+      <h3 id="settings-dialog-title">Ajustes visuales</h3>
+      <button id="btn-close-settings" class="btn btn-ghost" type="button" aria-label="Cerrar">✕</button>
+    </div>
+
+    <div class="dialog-body">
+      <div class="field-group">
+        <span class="field-label">Tema del tablero (5 disponibles)</span>
+        <div id="settings-theme-grid" class="theme-grid"></div>
+      </div>
+
+      <div class="field-group">
+        <span class="field-label">Estilo de piezas SVG (3 disponibles)</span>
+        <div id="settings-pieces-grid" class="piece-style-grid"></div>
+      </div>
+
+      <div class="field-group">
+        <div class="slider-header">
+          <label class="field-label" for="settings-bot-delay">Tiempo mínimo de respuesta del bot</label>
+          <strong id="settings-bot-delay-label" class="slider-value">0.6 s</strong>
+        </div>
+        <input
+          id="settings-bot-delay"
+          class="cc-range"
+          type="range"
+          min="0"
+          max="3000"
+          step="100"
+          value="600"
+        />
+        <div class="delay-presets">
+          <button type="button" class="delay-preset-btn" data-delay="0">0 s</button>
+          <button type="button" class="delay-preset-btn" data-delay="400">0.4 s</button>
+          <button type="button" class="delay-preset-btn" data-delay="800">0.8 s</button>
+          <button type="button" class="delay-preset-btn" data-delay="1500">1.5 s</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="dialog-footer">
+      <button id="btn-done-settings" class="btn btn-primary" type="button">Listo</button>
+    </div>
+  </dialog>
+
+  <!-- ==================================================================
+       DIALOG: IMPORTAR / EXPORTAR FEN Y EXPORTAR PGN
+       ================================================================== -->
+  <dialog id="dialog-fen-pgn" class="cc-dialog" aria-labelledby="fen-pgn-dialog-title">
+    <div class="dialog-header">
+      <h3 id="fen-pgn-dialog-title">FEN y PGN</h3>
+      <button id="btn-close-fen-pgn" class="btn btn-ghost" type="button" aria-label="Cerrar">✕</button>
+    </div>
+
+    <div class="dialog-body">
+      <div class="field-group">
+        <span class="field-label">FEN (Posición actual o importar)</span>
+        <input id="input-fen" class="fen-input" type="text" spellcheck="false" />
+        <div class="inline-btn-row">
+          <button id="btn-import-fen" class="btn btn-primary btn-sm" type="button">Cargar FEN</button>
+          <button id="btn-copy-fen" class="btn btn-secondary btn-sm" type="button">Copiar FEN</button>
+        </div>
+      </div>
+
+      <div class="field-group">
+        <span class="field-label">PGN (Exportación de partida estándar)</span>
+        <textarea id="textarea-pgn" class="fen-textarea" readonly spellcheck="false"></textarea>
+        <div class="inline-btn-row">
+          <button id="btn-copy-pgn" class="btn btn-secondary btn-sm" type="button">Copiar PGN</button>
+          <button id="btn-download-pgn" class="btn btn-secondary btn-sm" type="button">Descargar .pgn</button>
+        </div>
+      </div>
+
+      <div id="fen-pgn-feedback" class="feedback-msg"></div>
+    </div>
+
+    <div class="dialog-footer">
+      <button id="btn-done-fen-pgn" class="btn btn-primary" type="button">Cerrar</button>
+    </div>
+  </dialog>
+
+  <div id="editor-piece-tooltip" class="piece-hover-tooltip hidden" role="tooltip" aria-hidden="true"></div>
+
+  <!-- Centered Touch Tooltip / Piece Info Popover (Long-Press 400ms & Inspector ⓘ) -->
+  <div id="touch-tooltip-overlay" class="touch-tooltip-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="touch-tooltip-title">
+    <div class="touch-tooltip-card">
+      <div class="touch-tooltip-header">
+        <strong id="touch-tooltip-title" class="touch-tooltip-title">Información</strong>
+        <button id="btn-close-touch-tooltip" class="touch-tooltip-close" type="button" aria-label="Cerrar">✕</button>
+      </div>
+      <div id="touch-tooltip-body" class="touch-tooltip-body"></div>
+    </div>
+  </div>
+
+  <!-- ==================================================================
+       DIALOG: REVIVE (CEMENTERIO GLOBAL DEL NIGROMANTE)
+       ================================================================== -->
+  <dialog id="dialog-necro-revive" class="cc-dialog" aria-labelledby="necro-revive-title">
+    <div class="dialog-header">
+      <h3 id="necro-revive-title">☠ Revive — Cementerio de la Partida (10 PTS)</h3>
+      <button id="btn-close-necro-revive" class="btn btn-ghost" type="button" aria-label="Cerrar">✕</button>
+    </div>
+    <div class="dialog-body">
+      <p class="necro-revive-subtitle">
+        Elige cualquier ficha caída (aliada o enemiga) para revivirla como Zombi bajo tu control en una casilla vacía a distancia 2×1.
+      </p>
+      <div id="necro-revive-grid" class="necro-revive-grid"></div>
+    </div>
+    <div class="dialog-footer">
+      <button id="btn-cancel-necro-revive" class="btn btn-secondary" type="button">Cancelar</button>
+    </div>
+  </dialog>
+
+  <!-- ==================================================================
+       DIALOG: HISTORIAL DE JUGADAS (MÓVIL BOTTOM SHEET)
+       ================================================================== -->
+  <dialog id="dialog-mobile-history" class="cc-dialog mobile-sheet-dialog" aria-labelledby="mobile-history-title">
+    <div class="dialog-header">
+      <h3 id="mobile-history-title">Historial de Jugadas</h3>
+      <button id="btn-close-mobile-history" class="btn btn-ghost" type="button" aria-label="Cerrar">✕</button>
+    </div>
+    <div class="dialog-body">
+      <div class="history-toolbar mobile-history-toolbar" role="toolbar" aria-label="Controles de historial">
+        <button id="btn-m-hist-start" class="tool-icon-btn" type="button" title="Inicio">|&lt;</button>
+        <button id="btn-m-hist-prev" class="tool-icon-btn" type="button" title="Anterior">&lt;</button>
+        <button id="btn-m-hist-next" class="tool-icon-btn" type="button" title="Siguiente">&gt;</button>
+        <button id="btn-m-hist-end" class="tool-icon-btn" type="button" title="Actual">&gt;|</button>
+        <button id="btn-m-undo-move" class="tool-icon-btn" type="button" title="Deshacer">↶</button>
+        <button id="btn-m-flip-board" class="tool-icon-btn" type="button" title="Girar tablero">⇅</button>
+      </div>
+      <div id="mobile-history-list" class="move-list-box mobile-history-list" aria-label="Lista de jugadas">
+        <div class="move-list-empty">Toca o arrastra una pieza para empezar.</div>
+      </div>
+    </div>
+    <div class="dialog-footer">
+      <button id="btn-done-mobile-history" class="btn btn-primary" type="button">Cerrar</button>
+    </div>
+  </dialog>
+
+  <!-- ==================================================================
+       DIALOG: MENÚ DE PARTIDA (MÓVIL BOTTOM SHEET)
+       ================================================================== -->
+  <dialog id="dialog-mobile-game-menu" class="cc-dialog mobile-sheet-dialog" aria-labelledby="mobile-menu-title">
+    <div class="dialog-header">
+      <h3 id="mobile-menu-title">Opciones de Partida</h3>
+      <button id="btn-close-mobile-menu" class="btn btn-ghost" type="button" aria-label="Cerrar">✕</button>
+    </div>
+    <div class="dialog-body mobile-menu-actions">
+      <div class="mobile-menu-grid">
+        <button id="btn-m-hint" class="btn btn-secondary" type="button">💡 Pista</button>
+        <button id="btn-m-flip" class="btn btn-secondary" type="button">⇅ Girar tablero</button>
+        <button id="btn-m-undo" class="btn btn-secondary" type="button">↶ Deshacer</button>
+        <button id="btn-m-draw" class="btn btn-secondary" type="button">½ Tablas</button>
+        <button id="btn-m-resign" class="btn btn-danger" type="button">🏳 Rendirse</button>
+        <button id="btn-m-fen-pgn" class="btn btn-secondary" type="button">FEN / PGN</button>
+        <button id="btn-m-settings" class="btn btn-secondary" type="button">🎨 Ajustes</button>
+        <button id="btn-m-rematch" class="btn btn-secondary" type="button">↻ Revancha</button>
+      </div>
+      <button id="btn-m-back-menu" class="btn btn-primary" type="button">← Volver al Menú Principal</button>
+    </div>
+  </dialog>
+
+  <script type="module" src="main.js"></script>
+</body>
+</html>
