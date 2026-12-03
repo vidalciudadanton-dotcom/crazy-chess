@@ -400,7 +400,7 @@ export const PIECE_REGISTRY = {
     fenChar: 'k',
     movementSummary: '1 casilla en cualquier dirección + enroque',
     description:
-      'Se mueve una casilla en cualquier dirección sin quedar en jaque. Puede enrocar con una Torre si ninguna se ha movido, el camino está libre y no atraviesa ni termina en casillas atacadas.',
+      'Se mueve una casilla en cualquier dirección sin quedar en jaque. Puede enrocar con una Torre si ninguna se ha movido, el camino está libre y no atraviesa ni termina en casillas atacadas. Los Reyes ignoran por completo los escudos y capturan directamente.',
     hooks: {
       onBeforeCaptured: null,
       onKill: null,
@@ -783,7 +783,7 @@ export const PIECE_REGISTRY = {
     fenChar: 'w',
     movementSummary: '1 casilla en 8 direcciones + doble paso ortogonal (2 casillas)',
     description:
-      'Variante ágil del Rey (cuenta como Rey del bando, admite enroque y jaque mate). Conserva su paso normal de 1 casilla en las 8 direcciones y además puede desplazarse hasta 2 casillas en línea recta ortogonal sin saltar piezas y sin atravesar ni terminar en jaque.',
+      'Variante ágil del Rey (cuenta como Rey del bando, admite enroque y jaque mate). Conserva su paso normal de 1 casilla en las 8 direcciones y además puede desplazarse hasta 2 casillas en línea recta ortogonal sin saltar piezas y sin atravesar ni terminar en jaque. Los Reyes ignoran por completo los escudos y capturan directamente.',
     hooks: { onBeforeCaptured: null, onKill: null, onTurnStart: null, onTurnEnd: null },
     svgBody:
       '<path d="M22.5 11.5V6M20 8h5" fill="none"/><path d="M13 13l-5-2 3 4.5M32 13l5-2-3 4.5" fill="none"/><path d="M22.5 25s4.5-7.2 3-10.2c0 0-1-2.5-3-2.5s-3 2.5-3 2.5c-1.5 3 3 10.2 3 10.2"/><path d="M11 37.5c5.8 3.2 17.2 3.2 23 0v-7.5s9-4.5 6-10.5c-4-6.5-13.5-3.5-16 4V27v-3.5c-3.5-7.5-13-10.5-16-4-3 6 5 10 5 10v8z"/><path d="M11 30.5c5.8-2.8 17.2-2.8 23 0M10 34.5c6.5-2.8 18.5-2.8 25 0" fill="none"/>',

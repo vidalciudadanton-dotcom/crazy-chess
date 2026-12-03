@@ -1285,7 +1285,11 @@ function scoreMoveOrdering(engine, move) {
       s += 60; // Captures also charge all live allied Super Pieces
     }
     if (victim && engine.hasActiveShield(victim)) {
-      s += 250; // Breaking a shield can be tactically valuable
+      if (attacker && PIECE_REGISTRY[attacker.type]?.isRoyal) {
+        s += 950 + vVal; // Kings ignore shields completely and destroy shielded targets directly!
+      } else {
+        s += 250; // Breaking a shield can be tactically valuable
+      }
     }
   }
   if (move.promotion) {

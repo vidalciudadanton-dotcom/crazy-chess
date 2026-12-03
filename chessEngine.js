@@ -2432,7 +2432,9 @@ export class ChessEngine {
 
   /**
    * Global shield rule:
-   * - If `allowShieldBypass` is false, any active shield holds.
+   * - Royal pieces (Classic King 'K' and Swift King 'SK') COMPLETELY ignore shields
+   *   and capture shielded targets directly without bouncing.
+   * - If `allowShieldBypass` is false, any active shield holds (for non-royal attackers).
    * - If `allowShieldBypass` is true and `shieldBypassOnLastResort` is enabled,
    *   a shield on a piece giving direct check is bypassed ONLY when the defender
    *   has no other legal escape (last-resort mate defense).
@@ -2442,8 +2444,12 @@ export class ChessEngine {
     targetC,
     board = this.board,
     tileEffects = this.tileEffects,
-    allowShieldBypass = true
+    allowShieldBypass = true,
+    attackerPiece = null
   ) {
+    if (attackerPiece && PIECE_REGISTRY[attackerPiece.type]?.isRoyal) {
+      return false;
+    }
     const target = board[targetR]?.[targetC];
     if (!this.hasActiveShield(target)) return false;
     if (!allowShieldBypass || !this.shieldBypassOnLastResort) return true;
@@ -2753,8 +2759,11 @@ export class ChessEngine {
     const target = next[move.toR][move.toC];
 
     // Universal shield passive: absorbs capture & bounces attacker back UNLESS
-    // last-resort mate bypass is active for a shielded piece giving direct check.
-    if (target && this.isShieldEffectiveAgainstCapture(move.toR, move.toC, next, this.tileEffects, allowShieldBypass)) {
+    // attacker is Royal (King / Swift King) or last-resort mate bypass is active.
+    if (
+      target &&
+      this.isShieldEffectiveAgainstCapture(move.toR, move.toC, next, this.tileEffects, allowShieldBypass, piece)
+    ) {
       this.decrementPieceShield(target);
       piece.hasMoved = true;
       return next;
@@ -2964,10 +2973,17 @@ export class ChessEngine {
     const canBypassShield = this.isLastResortShieldBypassActive(moverColor, this.board);
 
     // Universal shield passive: absorbs capture & bounces attacker back UNLESS
-    // last-resort mate bypass is active for a shielded piece giving direct check.
+    // attacker is Royal (King / Swift King) or last-resort mate bypass is active.
     if (
       capturedPiece &&
-      this.isShieldEffectiveAgainstCapture(toR, toC, this.board, this.tileEffects, canBypassShield)
+      this.isShieldEffectiveAgainstCapture(
+        toR,
+        toC,
+        this.board,
+        this.tileEffects,
+        canBypassShield,
+        movingPiece
+      )
     ) {
       const remHp = this.decrementPieceShield(capturedPiece);
       movingPiece.hasMoved = true;
@@ -3729,7 +3745,7 @@ export class ChessEngine {
 
     if (
       captured &&
-      this.isShieldEffectiveAgainstCapture(toR, toC, this.board, this.tileEffects, canBypass)
+      this.isShieldEffectiveAgainstCapture(toR, toC, this.board, this.tileEffects, canBypass, zombie)
     ) {
       this.decrementPieceShield(captured);
       zombie.hasMoved = true;
@@ -4094,7 +4110,7 @@ export class ChessEngine {
 
     if (
       captured &&
-      this.isShieldEffectiveAgainstCapture(toR, toC, this.board, this.tileEffects, false)
+      this.isShieldEffectiveAgainstCapture(toR, toC, this.board, this.tileEffects, false, piece)
     ) {
       this.decrementPieceShield(captured);
       piece.hasMoved = true;
@@ -4403,7 +4419,7 @@ export class ChessEngine {
 
     if (
       captured &&
-      this.isShieldEffectiveAgainstCapture(toR, toC, this.board, this.tileEffects, canBypass)
+      this.isShieldEffectiveAgainstCapture(toR, toC, this.board, this.tileEffects, canBypass, unit)
     ) {
       this.decrementPieceShield(captured);
       unit.hasMoved = true;
