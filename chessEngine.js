@@ -1488,17 +1488,24 @@ export class ChessEngine {
     });
   }
 
-  getSovereignAegisTargets(sovR, sovC, color, board = this.board) {
+  getSovereignAegisTargets(sovR, sovC, color, board = this.board, mode = 'post_move') {
     if (!this.specialPiecesHaveShield) return [];
+    if (mode === 'pre_move') {
+      const sov = board[sovR]?.[sovC];
+      if (!sov || sov.type !== 'V' || sov.color !== color) return [];
+      return this.getPieceShieldHp(sov) === 0 ? [{ r: sovR, c: sovC }] : [];
+    }
+    // post_move: ONLY adjacent allies in 3x3 (never self, never Royal, never already at max shield HP)
     const targets = [];
     for (let dr = -1; dr <= 1; dr++) {
       for (let dc = -1; dc <= 1; dc++) {
+        if (dr === 0 && dc === 0) continue;
         const nr = sovR + dr;
         const nc = sovC + dc;
         if (!inBounds(nr, nc)) continue;
         const p = board[nr][nc];
         if (!p || p.color !== color || PIECE_REGISTRY[p.type]?.isRoyal) continue;
-        const maxHp = PIECE_REGISTRY[p.type]?.shieldMaxHp || 1;
+        const maxHp = Math.max(PIECE_REGISTRY[p.type]?.shieldMaxHp || 1, p.state?.shieldMaxHp || 1);
         const curHp = this.getPieceShieldHp(p);
         if (curHp < maxHp) {
           targets.push({ r: nr, c: nc });
@@ -4343,23 +4350,49 @@ export class ChessEngine {
   }
 
   castSovereignRoyalAegis(sovR, sovC, targetR, targetC) {
-    if (!this.pendingSovereignPostMove || this.status !== 'playing') {
-      return { ok: false, error: 'Égida Real solo puede usarse tras mover a El Soberano.' };
+    if (this.status !== 'playing') {
+      return { ok: false, error: 'La partida ya ha finalizado.' };
     }
     if (!this.specialPiecesHaveShield) {
       return { ok: false, error: 'Los escudos están desactivados en esta partida.' };
     }
-    const { r: sr, c: sc, color: moverColor } = this.pendingSovereignPostMove;
+
+    const isPostMove = Boolean(this.pendingSovereignPostMove);
+    let sr = sovR;
+    let sc = sovC;
+    let moverColor = this.turn;
+
+    if (isPostMove) {
+      sr = this.pendingSovereignPostMove.r;
+      sc = this.pendingSovereignPostMove.c;
+      moverColor = this.pendingSovereignPostMove.color;
+    } else {
+      if (this.pendingPostCapture || this.pendingPostMove || this.pendingMindControl) {
+        return { ok: false, error: 'No puedes usar Égida Real en esta subfase.' };
+      }
+      if (this.isKingInCheck(this.turn, this.board)) {
+        return { ok: false, error: 'No puedes usar Égida Real directa mientras tu Rey esté en jaque.' };
+      }
+    }
+
     const sov = this.board[sr]?.[sc];
-    if (!sov || sov.type !== 'V') return { ok: false, error: 'Soberano no encontrado.' };
+    if (!sov || sov.type !== 'V' || sov.color !== moverColor) {
+      return { ok: false, error: 'Soberano no encontrado.' };
+    }
 
     const cost = SOVEREIGN_ABILITIES.royalAegis.cost;
     const pts = Number(sov.state?.authority) || 0;
     if (pts < cost) return { ok: false, error: `PTS insuficientes (${pts}/${cost}).` };
 
-    const valid = this.getSovereignAegisTargets(sr, sc, moverColor, this.board);
+    const mode = isPostMove ? 'post_move' : 'pre_move';
+    const valid = this.getSovereignAegisTargets(sr, sc, moverColor, this.board, mode);
     if (!valid.some((sq) => sq.r === targetR && sq.c === targetC)) {
-      return { ok: false, error: 'Objetivo inválido para Égida Real.' };
+      return {
+        ok: false,
+        error: isPostMove
+          ? 'En Post-Move solo puedes aplicar Égida Real a un aliado adyacente (3×3).'
+          : 'En modo directo solo puedes restaurar el Escudo del propio Soberano si está roto.',
+      };
     }
 
     const target = this.board[targetR][targetC];
@@ -4368,7 +4401,9 @@ export class ChessEngine {
     target.state.shieldMaxHp = maxHp;
     target.state.shieldHp = Math.min(maxHp, this.getPieceShieldHp(target) + 1);
     target.state.shield = target.state.shieldHp > 0;
-    target.state.isExalted = true;
+    if (isPostMove) {
+      target.state.isExalted = true;
+    }
 
     sov.state.authority = Math.max(0, pts - cost);
     this.pendingSovereignPostMove = null;

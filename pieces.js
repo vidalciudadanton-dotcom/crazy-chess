@@ -213,10 +213,10 @@ export const SOVEREIGN_ABILITIES = {
   royalAegis: {
     id: 'royalAegis',
     name: 'ÉGIDA REAL',
-    trigger: 'post_move',
+    trigger: 'pre_or_post_move',
     cost: 8,
     summary:
-      'Post-movimiento (8 PTS). Otorga 1 HP de Escudo a un aliado adyacente (3×3, no Rey) o restaura el Escudo del propio Soberano si estaba roto.',
+      'Directo (8 PTS): Haz clic sobre El Soberano para restaurar su propio Escudo (1 HP). Post-Move (8 PTS): Otorga Escudo (1 HP) y Exaltado a un aliado adyacente (3×3).',
   },
   assaultOrder: {
     id: 'assaultOrder',

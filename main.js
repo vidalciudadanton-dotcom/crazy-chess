@@ -820,6 +820,16 @@ async function maybeTriggerBotTurn() {
           gameBoardView.showFloatingText(move.pieceR, move.pieceC, '¡Gloria del Imperio!');
           triggerLiveEvaluation();
         } else renderGameUI();
+      } else if (move.kind === 'sovSelfAegis') {
+        const res = state.engine.castSovereignRoyalAegis(move.pieceR, move.pieceC, move.pieceR, move.pieceC);
+        if (res && res.ok) {
+          soundEngine.playSovereignAegis();
+          saveAutosave();
+          renderGameUI();
+          gameBoardView.playAbilityFx('sov-aegis', res.affectedSquares);
+          gameBoardView.showFloatingText(move.pieceR, move.pieceC, 'Égida Real');
+          triggerLiveEvaluation();
+        } else renderGameUI();
       } else if (move.kind === 'sovAegisCombo') {
         const mvRes = state.engine.makeMove(move.fromR, move.fromC, move.toR, move.toC, move.promotion || null, {
           skipPostCapture: false,
@@ -2499,7 +2509,11 @@ function renderSovereignAbilityPanel() {
   if (isAimingSov) {
     const id = state.activeTargeting.abilityId;
     if (id === 'sov-ascension') tipLabel.textContent = 'Ascensión: elige una ficha Vanilla dorada (3×3 o 2×1)';
-    else if (id === 'sov-aegis') tipLabel.textContent = 'Égida Real: elige un aliado cian adyacente o al Soberano';
+    else if (id === 'sov-aegis') {
+      tipLabel.textContent = isPostMove
+        ? 'Égida Real (Post-Move): elige un aliado cian adyacente (3×3)'
+        : 'Égida Real (Directo): haz clic sobre El Soberano para restaurar su Escudo';
+    }
     else if (id === 'sov-glory') tipLabel.textContent = 'Gloria del Imperio (5×5): clic en el tablero o botón para lanzar';
   }
 
@@ -2512,6 +2526,10 @@ function renderSovereignAbilityPanel() {
     !state.engine.isKingInCheck(sov.color);
 
   const ascTargets = state.engine.getSovereignAscensionTargets(coords.r, coords.c, sov.color);
+  const preAegisTargets =
+    canDirect && pts >= SOVEREIGN_ABILITIES.royalAegis.cost
+      ? state.engine.getSovereignAegisTargets(coords.r, coords.c, sov.color, state.engine.board, 'pre_move')
+      : [];
   const postOpts = state.engine.getValidSovereignPostMoveOptions(coords.r, coords.c, state.engine.board, sov.color);
 
   const btnAsc = document.getElementById('btn-sov-ascension');
@@ -2522,7 +2540,8 @@ function renderSovereignAbilityPanel() {
   btnAsc.disabled = !(canDirect && pts >= SOVEREIGN_ABILITIES.ascension.cost && ascTargets.length > 0);
   btnAsc.classList.toggle('is-aiming', state.activeTargeting?.abilityId === 'sov-ascension');
 
-  btnAegis.disabled = !(isPostMove && isMyTurn && postOpts.canAegis);
+  const canAegisNow = (isPostMove && isMyTurn && postOpts.canAegis) || (canDirect && preAegisTargets.length > 0);
+  btnAegis.disabled = !canAegisNow;
   btnAegis.classList.toggle('is-highlighted', isPostMove && postOpts.canAegis);
   btnAegis.classList.toggle('is-aiming', state.activeTargeting?.abilityId === 'sov-aegis');
 
@@ -2581,10 +2600,22 @@ function enterSovereignSkill(skillId) {
   }
 
   if (skillId === 'royalAegis') {
-    const validSquares = state.engine.getSovereignAegisTargets(coords.r, coords.c, sov.color);
+    const isPostMove = Boolean(
+      state.engine.pendingSovereignPostMove &&
+        state.engine.pendingSovereignPostMove.r === coords.r &&
+        state.engine.pendingSovereignPostMove.c === coords.c
+    );
+    const mode = isPostMove ? 'post_move' : 'pre_move';
+    const validSquares = state.engine.getSovereignAegisTargets(
+      coords.r,
+      coords.c,
+      sov.color,
+      state.engine.board,
+      mode
+    );
     if (validSquares.length === 0) return;
     soundEngine.playClick();
-    state.activeTargeting = { abilityId: 'sov-aegis', originR: coords.r, originC: coords.c };
+    state.activeTargeting = { abilityId: 'sov-aegis', originR: coords.r, originC: coords.c, mode };
     gameBoardView.setTargetingMode({
       abilityId: 'sov-aegis',
       originR: coords.r,

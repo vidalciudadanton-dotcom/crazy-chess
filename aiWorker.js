@@ -600,6 +600,9 @@ function getActionKey(action) {
   if (action.kind === 'sovGlory') {
     return `sg:${action.pieceR}${action.pieceC}`;
   }
+  if (action.kind === 'sovSelfAegis') {
+    return `ssa:${action.pieceR}${action.pieceC}`;
+  }
   if (action.kind === 'sovAegisCombo') {
     const m = action.move;
     return `sae:${m.fromR}${m.fromC}${m.toR}${m.toC}:${action.targetR}${action.targetC}`;
@@ -668,6 +671,21 @@ function generateSmartSovereignActions(engine, inCheck) {
           });
         }
       }
+
+      // 3. Égida Real directa (8 PTS, pre_move): restore Sovereign's own broken shield without moving
+      if (
+        engine.specialPiecesHaveShield &&
+        pts >= SOVEREIGN_ABILITIES.royalAegis.cost &&
+        engine.getPieceShieldHp(p) === 0
+      ) {
+        const threatened = engine.isSquareAttacked(r, c, enemy, board);
+        actions.push({
+          kind: 'sovSelfAegis',
+          pieceR: r,
+          pieceC: c,
+          orderScore: threatened ? 3350 : 2550,
+        });
+      }
     }
   }
 
@@ -688,46 +706,36 @@ function generateSovereignPostMoveCombos(engine, move) {
   }
   const combos = [];
 
-  // 1. Égida Real (8 PTS): restore broken Sovereign shield or grant shield to highest-value adjacent ally
+  // 1. Égida Real (8 PTS, post_move): grant shield + Exalted ONLY to highest-value adjacent ally in 3x3
   if (engine.specialPiecesHaveShield && pts >= SOVEREIGN_ABILITIES.royalAegis.cost) {
-    if (engine.getPieceShieldHp(sov) === 0) {
+    let bestAlly = null;
+    let bestVal = 250;
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        if (dr === 0 && dc === 0) continue;
+        const ar = move.toR + dr;
+        const ac = move.toC + dc;
+        if (ar < 0 || ar >= 8 || ac < 0 || ac >= 8) continue;
+        if (ar === move.fromR && ac === move.fromC) continue;
+        const ap = board[ar][ac];
+        if (!ap || ap.color !== color || PIECE_REGISTRY[ap.type]?.isRoyal) continue;
+        const maxHp = Math.max(PIECE_REGISTRY[ap.type]?.shieldMaxHp || 1, ap.state?.shieldMaxHp || 1);
+        if (engine.getPieceShieldHp(ap) >= maxHp) continue;
+        const val = getAiValue(ap.type);
+        if (val > bestVal) {
+          bestVal = val;
+          bestAlly = { r: ar, c: ac };
+        }
+      }
+    }
+    if (bestAlly) {
       combos.push({
         kind: 'sovAegisCombo',
         move,
-        targetR: move.toR,
-        targetC: move.toC,
-        orderScore: 2800,
+        targetR: bestAlly.r,
+        targetC: bestAlly.c,
+        orderScore: 2500 + Math.round(bestVal * 0.4),
       });
-    } else {
-      let bestAlly = null;
-      let bestVal = 250;
-      for (let dr = -1; dr <= 1; dr++) {
-        for (let dc = -1; dc <= 1; dc++) {
-          if (dr === 0 && dc === 0) continue;
-          const ar = move.toR + dr;
-          const ac = move.toC + dc;
-          if (ar < 0 || ar >= 8 || ac < 0 || ac >= 8) continue;
-          if (ar === move.fromR && ac === move.fromC) continue;
-          const ap = board[ar][ac];
-          if (!ap || ap.color !== color || PIECE_REGISTRY[ap.type]?.isRoyal) continue;
-          const maxHp = Math.max(PIECE_REGISTRY[ap.type]?.shieldMaxHp || 1, ap.state?.shieldMaxHp || 1);
-          if (engine.getPieceShieldHp(ap) >= maxHp) continue;
-          const val = getAiValue(ap.type);
-          if (val > bestVal) {
-            bestVal = val;
-            bestAlly = { r: ar, c: ac };
-          }
-        }
-      }
-      if (bestAlly) {
-        combos.push({
-          kind: 'sovAegisCombo',
-          move,
-          targetR: bestAlly.r,
-          targetC: bestAlly.c,
-          orderScore: 2500 + Math.round(bestVal * 0.4),
-        });
-      }
     }
   }
 
@@ -1393,6 +1401,10 @@ function applySearchAction(engine, action) {
     const res = engine.castSovereignGloryOfEmpire(action.pieceR, action.pieceC);
     return res && res.ok ? 1 : 0;
   }
+  if (action.kind === 'sovSelfAegis') {
+    const res = engine.castSovereignRoyalAegis(action.pieceR, action.pieceC, action.pieceR, action.pieceC);
+    return res && res.ok ? 1 : 0;
+  }
   if (action.kind === 'sovAegisCombo') {
     const m = action.move;
     const res1 = engine.makeMove(m.fromR, m.fromC, m.toR, m.toC, m.promotion || null, {
@@ -1699,6 +1711,9 @@ function serializeActionToBestMove(act) {
   }
   if (act.kind === 'sovGlory') {
     return { kind: 'sovGlory', pieceR: act.pieceR, pieceC: act.pieceC };
+  }
+  if (act.kind === 'sovSelfAegis') {
+    return { kind: 'sovSelfAegis', pieceR: act.pieceR, pieceC: act.pieceC };
   }
   if (act.kind === 'sovAegisCombo') {
     return {
