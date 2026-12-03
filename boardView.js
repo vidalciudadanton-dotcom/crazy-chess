@@ -58,6 +58,7 @@ export class BoardView {
 
     this.boardMatrix = null;
     this.renderMeta = {};
+    this.lastInputWasTouch = false;
     this.selected = null; // { r, c }
     this.legalTargets = [];
     this.premove = null; // { fromR, fromC, toR, toC }
@@ -227,12 +228,31 @@ export class BoardView {
   }
 
   _isCoarsePointer(e) {
+    if (e?.pointerType === 'touch') {
+      this.lastInputWasTouch = true;
+      return true;
+    }
+    if (e?.pointerType === 'mouse') {
+      this.lastInputWasTouch = false;
+      return false;
+    }
     return (
-      e?.pointerType === 'touch' ||
+      this.lastInputWasTouch ||
       (typeof window !== 'undefined' &&
         typeof window.matchMedia === 'function' &&
         window.matchMedia('(pointer: coarse)').matches)
     );
+  }
+
+  _getTargetKey(target) {
+    if (!target) return '';
+    if (typeof target.dr === 'number' || typeof target.dc === 'number') {
+      return `dir:${target.dr ?? 0},${target.dc ?? 0}`;
+    }
+    if (typeof target.r === 'number' || typeof target.c === 'number') {
+      return `sq:${target.r ?? -1},${target.c ?? -1}`;
+    }
+    return JSON.stringify(target);
   }
 
   _emitTargetingPreviewChange() {
@@ -244,6 +264,7 @@ export class BoardView {
       abilityId: this.targeting.abilityId,
       target: this.targetingTarget,
       valid: Boolean(this.targetingTarget && this.targetingValid !== false),
+      isTouch: this._isCoarsePointer(),
     });
   }
 
@@ -695,10 +716,26 @@ export class BoardView {
     this.container.addEventListener('contextmenu', (e) => e.preventDefault());
     this.container.addEventListener('pointerdown', (e) => this._onPointerDown(e));
     this.container.addEventListener('pointermove', (e) => this._onBoardHover(e));
+    this.container.addEventListener(
+      'touchmove',
+      (e) => {
+        if (!this.targeting || !e.touches || e.touches.length === 0) return;
+        this.lastInputWasTouch = true;
+        const t = e.touches[0];
+        this._onBoardHover({ clientX: t.clientX, clientY: t.clientY, pointerType: 'touch' });
+      },
+      { passive: true }
+    );
   }
 
   _onBoardHover(e) {
-    if (!this.targeting || this.targeting.abilityId === 'shrine') return;
+    if (
+      !this.targeting ||
+      this.targeting.abilityId === 'shrine' ||
+      this.targeting.abilityId === 'sov-glory'
+    ) {
+      return;
+    }
     const sq = this._getSquareFromPoint(e.clientX, e.clientY);
     if (!sq) return;
 
@@ -1084,6 +1121,16 @@ export class BoardView {
   }
 
   _getSquareFromPoint(clientX, clientY) {
+    // Prefer elementFromPoint for accurate touch hit-testing, fall back to bounding rect math
+    if (typeof document !== 'undefined' && typeof document.elementFromPoint === 'function') {
+      const el = document.elementFromPoint(clientX, clientY);
+      const sqEl = el?.closest?.('.board-square');
+      if (sqEl && this.container.contains(sqEl)) {
+        const r = Number(sqEl.dataset.r);
+        const c = Number(sqEl.dataset.c);
+        if (!Number.isNaN(r) && !Number.isNaN(c)) return { r, c };
+      }
+    }
     const boardEl = this.container.querySelector('.chess-board');
     if (!boardEl) return null;
     const rect = boardEl.getBoundingClientRect();
@@ -1124,7 +1171,8 @@ export class BoardView {
       return;
     }
 
-    // Targeting mode: right-click cancels; mouse left-click casts; touch previews for 2-step confirmation
+    // Targeting mode: right-click cancels; mouse left-click casts;
+    // touch previews on 1st tap (opening confirm bar) and casts on 2nd tap of the same target
     if (this.targeting) {
       if (e.button === 2) {
         this.callbacks.onCancelAbilityTarget();
@@ -1132,8 +1180,21 @@ export class BoardView {
       }
       if (e.button === 0) {
         if (this._isCoarsePointer(e)) {
-          // Step 1 on touch: lock/update preview without casting immediately
+          const prevKey = this._getTargetKey(this.targetingTarget);
+          const wasValid = Boolean(this.targetingTarget && this.targetingValid !== false);
           this._onBoardHover(e);
+          const nextKey = this._getTargetKey(this.targetingTarget);
+          const isValid = Boolean(this.targetingTarget && this.targetingValid !== false);
+
+          // Path B: 2nd tap on the same already-previewed target (or self-centered 5x5) casts immediately
+          if (isValid && wasValid && prevKey && prevKey === nextKey) {
+            const { abilityId } = this.targeting;
+            const target = this.targetingTarget;
+            this.callbacks.onConfirmAbilityTarget(abilityId, target);
+            return;
+          }
+
+          // Path A: 1st tap locks/updates preview and reveals the floating confirmation bar
           this._emitTargetingPreviewChange();
           return;
         }

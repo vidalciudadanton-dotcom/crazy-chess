@@ -3417,7 +3417,8 @@ function updateTouchConfirmBar(preview) {
   const castBtn = document.getElementById('btn-touch-confirm-cast');
   if (!bar || !labelEl || !castBtn) return;
 
-  if (!isCoarsePointerDevice() || !preview || !preview.valid) {
+  const isTouch = Boolean(preview?.isTouch || isCoarsePointerDevice());
+  if (!isTouch || !preview || !preview.valid) {
     bar.classList.add('hidden');
     return;
   }
@@ -3452,9 +3453,10 @@ function closeTouchTooltip() {
 
 function setupTouchLongPressTooltips() {
   let pressTimer = null;
+  let clearSuppressTimer = null;
   let startX = 0;
   let startY = 0;
-  let suppressNextClick = false;
+  let suppressedTarget = null;
 
   const clearTimer = () => {
     if (pressTimer !== null) {
@@ -3463,9 +3465,18 @@ function setupTouchLongPressTooltips() {
     }
   };
 
+  const clearSuppressed = () => {
+    suppressedTarget = null;
+    if (clearSuppressTimer !== null) {
+      clearTimeout(clearSuppressTimer);
+      clearSuppressTimer = null;
+    }
+  };
+
   document.addEventListener(
     'pointerdown',
     (e) => {
+      clearSuppressed();
       if (e.pointerType !== 'touch') return;
       const targetBtn = e.target.closest(
         '.sukuna-skill-btn, .sov-skill-btn, .gojo-tech-btn, .necro-skill-btn, .necro-vault-card, .palette-piece-btn'
@@ -3478,7 +3489,8 @@ function setupTouchLongPressTooltips() {
 
       pressTimer = window.setTimeout(() => {
         pressTimer = null;
-        suppressNextClick = true;
+        suppressedTarget = targetBtn;
+        clearSuppressTimer = window.setTimeout(clearSuppressed, 450);
 
         if (targetBtn.classList.contains('palette-piece-btn') && targetBtn.dataset.pieceType) {
           const def = getPieceDefinition(targetBtn.dataset.pieceType);
@@ -3498,7 +3510,7 @@ function setupTouchLongPressTooltips() {
         if (desc) {
           openTouchTooltip(title, [desc]);
         }
-      }, 400);
+      }, 420);
     },
     { passive: true }
   );
@@ -3520,8 +3532,8 @@ function setupTouchLongPressTooltips() {
   document.addEventListener(
     'click',
     (e) => {
-      if (suppressNextClick) {
-        suppressNextClick = false;
+      if (suppressedTarget && suppressedTarget.contains(e.target)) {
+        clearSuppressed();
         e.preventDefault();
         e.stopPropagation();
       }
