@@ -350,6 +350,8 @@ export class BoardView {
         squareEl.className = `board-square ${isLight ? 'is-light' : 'is-dark'}`;
         squareEl.dataset.r = String(r);
         squareEl.dataset.c = String(c);
+        squareEl.dataset.row = String(r);
+        squareEl.dataset.col = String(c);
         squareEl.dataset.square = sqName;
 
         // Last move highlight
@@ -1169,10 +1171,10 @@ export class BoardView {
     // Prefer elementFromPoint for accurate touch hit-testing, fall back to bounding rect math
     if (typeof document !== 'undefined' && typeof document.elementFromPoint === 'function') {
       const el = document.elementFromPoint(clientX, clientY);
-      const sqEl = el?.closest?.('.board-square');
+      const sqEl = el?.closest?.('[data-row][data-col], .board-square');
       if (sqEl && this.container.contains(sqEl)) {
-        const r = Number(sqEl.dataset.r);
-        const c = Number(sqEl.dataset.c);
+        const r = Number(sqEl.dataset.row ?? sqEl.dataset.r);
+        const c = Number(sqEl.dataset.col ?? sqEl.dataset.c);
         if (!Number.isNaN(r) && !Number.isNaN(c)) return { r, c };
       }
     }
@@ -1223,15 +1225,16 @@ export class BoardView {
         this.callbacks.onCancelAbilityTarget();
         return;
       }
-      if (e.button === 0) {
+      if (e.button === 0 || e.pointerType === 'touch') {
         if (this._isCoarsePointer(e)) {
+          if (e.cancelable) e.preventDefault();
           const prevKey = this._getTargetKey(this.targetingTarget);
           const wasValid = Boolean(this.targetingTarget && this.targetingValid !== false);
           this._onBoardHover(e);
           const nextKey = this._getTargetKey(this.targetingTarget);
           const isValid = Boolean(this.targetingTarget && this.targetingValid !== false);
 
-          // Path B: 2nd tap on the same already-previewed target (or self-centered 5x5) casts immediately
+          // Path B: 2nd tap on the same already-previewed target (or preselected single target) casts immediately
           if (isValid && wasValid && prevKey && prevKey === nextKey) {
             const { abilityId } = this.targeting;
             const target = this.targetingTarget;

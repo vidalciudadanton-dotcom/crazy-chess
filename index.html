@@ -168,17 +168,6 @@
             <div id="game-clock-top" class="player-clock">10:00</div>
           </div>
 
-          <!-- Touch 2-Step Ability Confirmation Bar (visible on coarse pointers when target previewed) -->
-          <div id="touch-confirm-bar" class="touch-confirm-bar hidden" role="region" aria-label="Confirmar habilidad">
-            <div class="touch-confirm-info">
-              <span id="touch-confirm-label" class="touch-confirm-label">HABILIDAD</span>
-            </div>
-            <div class="touch-confirm-actions">
-              <button id="btn-touch-confirm-cast" class="btn-touch-cast" type="button">✓ Lanzar</button>
-              <button id="btn-touch-cancel-cast" class="btn-touch-cancel" type="button">✕ Cancelar</button>
-            </div>
-          </div>
-
           <!-- Board -->
           <div id="game-board-container" class="game-board-frame" aria-label="Tablero de partida"></div>
 
@@ -1054,6 +1043,17 @@
   </dialog>
 
   <div id="editor-piece-tooltip" class="piece-hover-tooltip hidden" role="tooltip" aria-hidden="true"></div>
+
+  <!-- Touch 2-Step Ability Confirmation Bar (direct child of body so never clipped, z-index 9999) -->
+  <div id="touch-confirm-bar" class="touch-confirm-bar hidden" role="region" aria-label="Confirmar habilidad">
+    <div class="touch-confirm-info">
+      <span id="touch-confirm-label" class="touch-confirm-label">HABILIDAD</span>
+    </div>
+    <div class="touch-confirm-actions">
+      <button id="btn-touch-confirm-cast" class="btn-touch-cast" type="button">✓ Lanzar</button>
+      <button id="btn-touch-cancel-cast" class="btn-touch-cancel" type="button">✕ Cancelar</button>
+    </div>
+  </div>
 
   <!-- Centered Touch Tooltip / Piece Info Popover (Long-Press 400ms & Inspector ⓘ) -->
   <div id="touch-tooltip-overlay" class="touch-tooltip-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="touch-tooltip-title">

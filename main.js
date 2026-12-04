@@ -70,6 +70,7 @@ const state = {
   pendingFallenUid: null,
   pendingLaunchZombie: null,
   activeTargeting: null, // { abilityId, sukunaR, sukunaC } or Gojo/Necromancer targeting
+  selectedAbilityTarget: null, // Explicit cached { abilityId, target } for mobile confirm bar
   clockTimerId: null,
   lastTickAt: 0,
   isBotMatchPaused: false,
@@ -1807,6 +1808,7 @@ function cancelAbilityTargeting() {
   if (!state.activeTargeting) return;
   soundEngine.playClick();
   state.activeTargeting = null;
+  state.selectedAbilityTarget = null;
   state.pendingSoulUid = null;
   state.pendingFallenUid = null;
   state.pendingLaunchZombie = null;
@@ -2541,6 +2543,7 @@ function confirmNecromancerAbilityCast(abilityId, target) {
   }
 
   state.activeTargeting = null;
+  state.selectedAbilityTarget = null;
   state.pendingSoulUid = null;
   state.pendingFallenUid = null;
   state.pendingLaunchZombie = null;
@@ -3594,11 +3597,16 @@ function updateTouchConfirmBar(preview) {
   if (!bar || !labelEl || !castBtn) return;
 
   const isTouch = Boolean(preview?.isTouch || isCoarsePointerDevice());
-  if (!isTouch || !preview || !preview.valid) {
+  if (!isTouch || !preview || !preview.valid || !preview.target) {
+    state.selectedAbilityTarget = null;
     bar.classList.add('hidden');
     return;
   }
 
+  state.selectedAbilityTarget = {
+    abilityId: preview.abilityId,
+    target: preview.target,
+  };
   labelEl.textContent = getAbilityConfirmLabel(preview.abilityId);
   castBtn.textContent = preview.abilityId === 'necro-launch-pick' ? '✓ Elegir' : '✓ Lanzar';
   bar.classList.remove('hidden');
@@ -4148,11 +4156,19 @@ function init() {
     });
   }
 
-  // Touch 2-Step Ability Confirmation Bar Controls
-  document.getElementById('btn-touch-confirm-cast')?.addEventListener('click', () => {
+  // Touch 2-Step Ability Confirmation Bar Controls (explicit target argument, zero hover dependency)
+  document.getElementById('btn-touch-confirm-cast')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const sel = state.selectedAbilityTarget;
+    if (sel && sel.abilityId && sel.target) {
+      state.selectedAbilityTarget = null;
+      confirmAbilityCast(sel.abilityId, sel.target);
+      return;
+    }
     gameBoardView.confirmCurrentTarget();
   });
-  document.getElementById('btn-touch-cancel-cast')?.addEventListener('click', () => {
+  document.getElementById('btn-touch-cancel-cast')?.addEventListener('click', (e) => {
+    e.stopPropagation();
     cancelAbilityTargeting();
   });
 
