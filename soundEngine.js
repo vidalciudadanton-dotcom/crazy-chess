@@ -272,8 +272,89 @@ class SoundEngine {
   }
 
   /* ========================================================================
-     Party Anomaly Mode (SCP Horror / Deep Sub-Bass) SFX
+     Party Anomaly Mode (SCP Horror / Web Audio Synthetic) SFX
      ======================================================================== */
+
+  playAnomalyShriek() {
+    // Monstruo Tímido: piercing, distorted high-pitched shriek (450ms)
+    if (this.muted) return;
+    const ctx = this._ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    // Piercing sawtooth + dissonant square frequency sweep through waveshaper distortion
+    const shaper = ctx.createWaveShaper();
+    const curve = new Float32Array(256);
+    for (let i = 0; i < 256; i++) {
+      const x = (i * 2) / 256 - 1;
+      curve[i] = ((3 + 18) * x * 20 * (Math.PI / 180)) / (Math.PI + 18 * Math.abs(x));
+    }
+    shaper.curve = curve;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1450, now);
+    filter.frequency.exponentialRampToValueAtTime(2400, now + 0.25);
+    filter.Q.value = 3.2;
+
+    const masterGain = ctx.createGain();
+    masterGain.gain.setValueAtTime(0.0001, now);
+    masterGain.gain.linearRampToValueAtTime(0.14, now + 0.04);
+    masterGain.gain.setValueAtTime(0.13, now + 0.3);
+    masterGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.46);
+
+    const osc1 = ctx.createOscillator();
+    osc1.type = 'sawtooth';
+    osc1.frequency.setValueAtTime(720, now);
+    osc1.frequency.exponentialRampToValueAtTime(1680, now + 0.16);
+    osc1.frequency.exponentialRampToValueAtTime(1260, now + 0.44);
+
+    const osc2 = ctx.createOscillator();
+    osc2.type = 'square';
+    osc2.frequency.setValueAtTime(765, now);
+    osc2.frequency.exponentialRampToValueAtTime(1790, now + 0.18);
+    osc2.frequency.exponentialRampToValueAtTime(1340, now + 0.44);
+
+    osc1.connect(shaper);
+    osc2.connect(shaper);
+    shaper.connect(filter);
+    filter.connect(masterGain);
+    masterGain.connect(ctx.destination);
+
+    osc1.start(now);
+    osc2.start(now);
+    osc1.stop(now + 0.47);
+    osc2.stop(now + 0.47);
+    this._playNoiseBurst(0.32, 0.07, 2200, 0.03);
+  }
+
+  playAnomalyGrowl() {
+    // Sabueso Carmesí: deep predatory tracking growl (300ms)
+    this._playTone(86, 52, 0.28, 'sawtooth', 0.11, 0);
+    this._playTone(62, 38, 0.3, 'triangle', 0.12, 0.02);
+    this._playNoiseBurst(0.22, 0.05, 380, 0.03);
+  }
+
+  playAnomalyBite() {
+    // Sabueso Carmesí: sharp crunch + heavy sub-bass bite
+    this._playTone(135, 36, 0.26, 'sawtooth', 0.14, 0);
+    this._playNoiseBurst(0.16, 0.14, 1500, 0);
+    this._playNoiseBurst(0.12, 0.1, 650, 0.06);
+  }
+
+  playAnomalyWhisper() {
+    // Heraldo de la Fisura: hollow ethereal wind / eerie whisper (300ms)
+    this._playNoiseBurst(0.3, 0.075, 920, 0);
+    this._playTone(230, 148, 0.28, 'sine', 0.055, 0.02);
+    this._playTone(312, 196, 0.24, 'triangle', 0.035, 0.05);
+  }
+
+  playAnomalyCrack() {
+    // Heraldo de la Fisura: crystalline fracture snap + seismic pulse (350ms)
+    this._playTone(115, 44, 0.32, 'sawtooth', 0.11, 0);
+    this._playTone(960, 290, 0.14, 'triangle', 0.085, 0.02);
+    this._playNoiseBurst(0.2, 0.11, 2600, 0.02);
+  }
 
   playAnomalyMove() {
     // Low menacing slide rumble
@@ -282,10 +363,7 @@ class SoundEngine {
   }
 
   playAnomalyFracture() {
-    // Crystalline dark crack + sub-bass pulse
-    this._playTone(110, 48, 0.28, 'sawtooth', 0.11, 0);
-    this._playTone(520, 180, 0.14, 'triangle', 0.07, 0.04);
-    this._playNoiseBurst(0.18, 0.08, 1400, 0.04);
+    this.playAnomalyCrack();
   }
 
   playAnomalyKill() {

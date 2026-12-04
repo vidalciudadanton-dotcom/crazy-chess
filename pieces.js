@@ -81,34 +81,46 @@ export const ANOMALY_SCENARIOS = [
     id: 'anomaly_weight',
     pieceType: 'AW',
     code: 'SCP-939',
-    name: 'Rastreadora de Valor',
-    subtitle: 'Sensible al Peso',
+    scpCode: 'SCP-939 · RASTREADOR',
+    accentColor: '#ef4444',
+    name: 'Sabueso Carmesí',
+    subtitle: 'Rastreador de Valor',
     shortDesc:
       'Compara el valor de la última pieza movida por cada bando y avanza 1 casilla hacia la más valiosa, devorando cualquier pieza en su camino.',
+    summary:
+      'Compara el valor de la última pieza movida por cada bando y avanza 1 casilla hacia la más valiosa, devorando cualquier pieza en su camino.',
     rules:
-      'Tras cada jugada, compara la última pieza movida por Blancas y por Negras (Peón=1, Caballo/Alfil=3, Torre=5, Dama=9, Rey=100; enroque=Rey). Avanza 1 casilla (en 8 direcciones) hacia la más valiosa (desempate por cercanía o última movida) y elimina cualquier pieza —incluidos Reyes— en la casilla destino.',
+      'Al activarse, compara la última pieza movida por Blancas y por Negras (Peón=1, Caballo/Alfil=3, Torre=5, Dama=9, Rey=100; enroque=Rey). Emite un pulso de rastreo sobre su presa y avanza 1 casilla (en 8 direcciones) hacia la más valiosa, eliminando cualquier pieza —incluidos Reyes— en la casilla destino.',
   },
   {
     id: 'anomaly_sight',
     pieceType: 'AS',
     code: 'SCP-096',
-    name: 'Reactiva a la Línea de Visión',
-    subtitle: 'No la Mires',
+    scpCode: 'SCP-096 · VISIÓN',
+    accentColor: '#f87171',
+    name: 'Monstruo Tímido',
+    subtitle: 'Reactivo a la Visión',
     shortDesc:
-      'Permanece inmóvil hasta que una pieza la apunta; entonces salta al instante sobre la observadora más valiosa y encadena hasta 3 capturas.',
+      'Permanece inmóvil hasta que una pieza lo apunta; entonces entra en pánico, chilla y embosca en cadena hasta 3 observadoras.',
+    summary:
+      'Permanece inmóvil hasta que una pieza lo apunta; entonces entra en pánico, chilla y embosca en cadena hasta 3 observadoras.',
     rules:
-      'Inmóvil mientras nadie apunte a su casilla. Al final de cada jugada, detecta todas las piezas con ataque o línea de visión directa hacia ella (Peones en diagonal, Caballos en L, Reyes adyacentes y deslizantes sin bloqueo). Salta instantáneamente sobre la observadora de mayor valor y la elimina, encadenando hasta 3 capturas seguidas si vuelve a ser vista.',
+      'Inmóvil mientras nadie apunte a su casilla. Al activarse, detecta todas las piezas con ataque o línea de visión directa hacia él (Peones en diagonal, Caballos en L, Reyes adyacentes y deslizantes sin bloqueo). Chilla y embosca instantáneamente a la observadora de mayor valor, encadenando hasta 3 bajas seguidas.',
   },
   {
     id: 'anomaly_fracture',
     pieceType: 'AF',
     code: 'SCP-049',
-    name: 'Entidad de Fisura',
-    subtitle: 'Errática',
+    scpCode: 'SCP-049 · FISURA',
+    accentColor: '#a855f7',
+    name: 'Heraldo de la Fisura',
+    subtitle: 'Pulso Errático',
     shortDesc:
-      'Se desplaza al azar a una casilla vacía adyacente y agrieta todas las piezas en su 3×3; la segunda fisura quiebra y destruye la pieza.',
+      'Se desliza espectralmente a una casilla vacía adyacente y libera un pulso 3×3 que agrieta piezas; la segunda marca las quiebra.',
+    summary:
+      'Se desliza espectralmente a una casilla vacía adyacente y libera un pulso 3×3 que agrieta piezas; la segunda marca las quiebra.',
     rules:
-      'Tras cada jugada, salta al azar a 1 casilla vacía adyacente (evitando volver a su casilla anterior si tiene otra salida). Al detenerse, aplica 1 marca de Fisura a todas las piezas en su 3×3 adyacente. Si una pieza ya tenía 1 marca, se quiebra y queda eliminada del tablero (incluidos Reyes).',
+      'Al activarse, se desliza al azar a 1 casilla vacía adyacente (sin volver a su casilla anterior si tiene salida) y libera una onda sísmica de Fisura en su 3×3. La 1.ª marca agrieta la pieza; la 2.ª marca la quiebra y elimina del tablero (incluidos Reyes).',
   },
 ];
 
@@ -846,7 +858,7 @@ export const PIECE_REGISTRY = {
     type: 'AW',
     category: 'anomaly',
     id: 'anomaly_weight',
-    name: 'Rastreadora de Valor',
+    name: 'Sabueso Carmesí',
     value: 0,
     capturePoints: 0,
     aiValue: 0,
@@ -859,9 +871,9 @@ export const PIECE_REGISTRY = {
     hasShield: false,
     abilities: [],
     fenChar: 'a',
-    movementSummary: 'Sensible al Peso · 1 casilla hacia la pieza más valiosa movida',
+    movementSummary: 'Rastreador de Valor · 1 casilla hacia la pieza más valiosa movida',
     description:
-      'Entidad neutral e invulnerable (bloquea casilla, líneas y enroques). Tras cada jugada compara el valor clásico de la última pieza movida por Blancas y por Negras (P=1, C/A=3, T=5, D=9, R=100) y avanza 1 casilla hacia la más valiosa, devorando cualquier pieza —incluidos Reyes— en la casilla destino.',
+      'Entidad neutral e invulnerable (bloquea casilla, líneas y enroques). Al activarse compara el valor clásico de la última pieza movida por Blancas y por Negras (P=1, C/A=3, T=5, D=9, R=100) y avanza 1 casilla hacia la más valiosa, devorando cualquier pieza —incluidos Reyes— en la casilla destino.',
     hooks: { onBeforeCaptured: null, onKill: null, onTurnStart: null, onTurnEnd: null },
     comicSvg: `
       <!-- Dorsal black spines -->
@@ -892,7 +904,7 @@ export const PIECE_REGISTRY = {
     type: 'AS',
     category: 'anomaly',
     id: 'anomaly_sight',
-    name: 'Reactiva a la Línea de Visión',
+    name: 'Monstruo Tímido',
     value: 0,
     capturePoints: 0,
     aiValue: 0,
@@ -905,9 +917,9 @@ export const PIECE_REGISTRY = {
     hasShield: false,
     abilities: [],
     fenChar: 'x',
-    movementSummary: 'Línea de Visión · Salta y devora observadoras (hasta 3 en cadena)',
+    movementSummary: 'Reactivo a la Visión · Embosca observadoras en cadena (máx. 3)',
     description:
-      'Entidad neutral e invulnerable (bloquea casilla, líneas y enroques). Inmóvil mientras ninguna pieza la apunte. Si una o más piezas tienen ataque o línea de visión directa sobre su casilla al final de la jugada, salta instantáneamente sobre la observadora de mayor valor y la elimina, encadenando hasta 3 capturas seguidas.',
+      'Entidad neutral e invulnerable (bloquea casilla, líneas y enroques). Inmóvil mientras ninguna pieza lo apunte. Si una o más piezas tienen ataque o línea de visión directa sobre su casilla al activarse, chilla y embosca a la observadora de mayor valor, encadenando hasta 3 bajas seguidas.',
     hooks: { onBeforeCaptured: null, onKill: null, onTurnStart: null, onTurnEnd: null },
     comicSvg: `
       <!-- Emaciated pale torso & bony shoulders emerging from bottom -->
@@ -935,7 +947,7 @@ export const PIECE_REGISTRY = {
     type: 'AF',
     category: 'anomaly',
     id: 'anomaly_fracture',
-    name: 'Entidad de Fisura',
+    name: 'Heraldo de la Fisura',
     value: 0,
     capturePoints: 0,
     aiValue: 0,
@@ -948,9 +960,9 @@ export const PIECE_REGISTRY = {
     hasShield: false,
     abilities: [],
     fenChar: 'f',
-    movementSummary: 'Errática · Salto aleatorio + Fisura 3×3 (2 marcas destruyen)',
+    movementSummary: 'Pulso Errático · Desplazamiento espectral + Fisura 3×3 (2 marcas destruyen)',
     description:
-      'Entidad neutral e invulnerable (bloquea casilla, líneas y enroques). Tras cada jugada salta al azar a 1 casilla vacía adyacente (sin volver a su casilla anterior si tiene salida) y aplica 1 marca de Fisura a todas las piezas en su 3×3. Si una pieza ya tenía 1 marca, se quiebra y muere (incluidos Reyes).',
+      'Entidad neutral e invulnerable (bloquea casilla, líneas y enroques). Al activarse se desliza al azar a 1 casilla vacía adyacente (sin volver a su casilla anterior si tiene salida) y libera un pulso de Fisura en su 3×3. Si una pieza ya tenía 1 marca, se quiebra y muere (incluidos Reyes).',
     hooks: { onBeforeCaptured: null, onKill: null, onTurnStart: null, onTurnEnd: null },
     comicSvg: `
       <!-- Dark tattered skeletal cloak & high collar emerging from bottom -->

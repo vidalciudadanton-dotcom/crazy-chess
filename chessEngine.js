@@ -336,6 +336,8 @@ function cloneAnomalyStateFast(st) {
     prevR: st.prevR ?? null,
     prevC: st.prevC ?? null,
     moveSeq: st.moveSeq || 0,
+    frequency: st.frequency === 2 ? 2 : 1,
+    movesSinceAct: st.movesSinceAct || 0,
     lastMoved: {
       w: st.lastMoved?.w ? { ...st.lastMoved.w } : null,
       b: st.lastMoved?.b ? { ...st.lastMoved.b } : null,
@@ -453,6 +455,7 @@ export class ChessEngine {
       whitePreset: config.whitePreset || 'classic',
       blackPreset: config.blackPreset || 'classic',
       anomalyType: config.anomalyType || null,
+      anomalyFrequency: Number(config.anomalyFrequency) === 2 ? 2 : 1,
       startingEnergy: Math.max(0, Math.min(20, Number(config.startingEnergy) || 0)),
       shieldBypassOnLastResort: config.shieldBypassOnLastResort !== false,
       specialPiecesHaveShield: config.specialPiecesHaveShield !== false,
@@ -497,12 +500,12 @@ export class ChessEngine {
 
     this.loadFen(config.fen || INITIAL_FEN);
 
-    // In Party Anomaly mode without a custom FEN, spawn neutral invulnerable Anomaly on d4 or e5
+    // In Party Anomaly mode without a custom FEN, spawn neutral invulnerable Anomaly on a4 or h5
     if (!config.fen && this.config.mode === 'party_anomaly') {
       const scenario = getAnomalyScenarioById(this.config.anomalyType || 'anomaly_weight');
       const spawnPool = [
-        { r: 4, c: 3 }, // d4
-        { r: 3, c: 4 }, // e5
+        { r: 4, c: 0 }, // a4
+        { r: 3, c: 7 }, // h5
       ];
       const spawn = spawnPool[Math.random() < 0.5 ? 0 : 1];
       const anomalyPiece = createPieceInstance(scenario.pieceType, 'neutral', {
@@ -519,6 +522,8 @@ export class ChessEngine {
         prevR: null,
         prevC: null,
         moveSeq: 0,
+        frequency: this.config.anomalyFrequency === 2 ? 2 : 1,
+        movesSinceAct: 0,
         lastMoved: { w: null, b: null },
       };
       this.positionCounts = { [this.getPositionKey()]: 1 };
@@ -1088,7 +1093,9 @@ export class ChessEngine {
       }
     }
     if (this.anomalyState) {
-      extras.push(`AN:${this.anomalyState.type}:${this.anomalyState.r}${this.anomalyState.c}`);
+      extras.push(
+        `AN:${this.anomalyState.type}:${this.anomalyState.r}${this.anomalyState.c}:${this.anomalyState.movesSinceAct || 0}/${this.anomalyState.frequency || 1}`
+      );
     }
     return extras.length > 0 ? `${baseKey} | ${extras.join(',')}` : baseKey;
   }
@@ -3518,7 +3525,14 @@ export class ChessEngine {
       isCastle: chosen.isCastle || null,
       promotion: chosen.promotion || null,
       inCheck,
-      anomalyEvent,
+      anomalyEvent: anomalyEvent
+        ? {
+            type: anomalyEvent.type,
+            name: anomalyEvent.name,
+            kills: anomalyEvent.kills,
+            fractured: anomalyEvent.fractured,
+          }
+        : null,
     };
 
     // Push full JSON snapshot
@@ -3608,15 +3622,9 @@ export class ChessEngine {
 
     const scenario = getAnomalyScenarioById(st.type);
     const deterministic = Boolean(options.deterministic || options.fastSearch);
-    const event = {
-      type: st.type,
-      name: scenario.name,
-      steps: [],
-      kills: [],
-      fractured: [],
-    };
+    const recordChoreography = !options.fastSearch;
 
-    // Always track last moved piece per side
+    // Always track last moved piece per side (even on dormant turns)
     st.moveSeq = (st.moveSeq || 0) + 1;
     st.lastMoved[moverColor] = {
       pieceId: movedPieceId,
@@ -3627,8 +3635,30 @@ export class ChessEngine {
       moveSeq: st.moveSeq,
     };
 
+    // Respect activation frequency (1 = every move, 2 = every full round of 2 moves)
+    const freq = st.frequency === 2 ? 2 : 1;
+    st.movesSinceAct = (st.movesSinceAct || 0) + 1;
+    if (st.movesSinceAct < freq) {
+      return null;
+    }
+    st.movesSinceAct = 0;
+
+    const event = {
+      type: st.type,
+      name: scenario.name,
+      startR: st.r,
+      startC: st.c,
+      preBoard: recordChoreography ? cloneBoard(this.board) : null,
+      target: null,
+      auraSquares: [],
+      boardAfterMove: null,
+      steps: [],
+      kills: [],
+      fractured: [],
+    };
+
     if (st.type === 'anomaly_weight') {
-      // 1. Rastreadora de Valor (Sensible al Peso)
+      // 1. Sabueso Carmesí (Rastreador de Valor)
       const candidates = [];
       for (const side of ['w', 'b']) {
         const rec = st.lastMoved[side];
@@ -3647,6 +3677,7 @@ export class ChessEngine {
             side,
             r: found.r,
             c: found.c,
+            type: found.piece.type,
             value: this._getAnomalyClassicValue(found.piece.type),
             cheb,
             euclSq,
@@ -3664,6 +3695,7 @@ export class ChessEngine {
         });
 
         const target = candidates[0];
+        event.target = { r: target.r, c: target.c, side: target.side, type: target.type };
         const dr = Math.sign(target.r - st.r);
         const dc = Math.sign(target.c - st.c);
         const nr = st.r + dr;
@@ -3681,11 +3713,18 @@ export class ChessEngine {
           st.prevC = fromC;
           st.r = nr;
           st.c = nc;
-          event.steps.push({ fromR, fromC, toR: nr, toC: nc, kill });
+          event.steps.push({
+            fromR,
+            fromC,
+            toR: nr,
+            toC: nc,
+            kill,
+            boardAfterStep: recordChoreography ? cloneBoard(this.board) : null,
+          });
         }
       }
     } else if (st.type === 'anomaly_sight') {
-      // 2. Reactiva a la Línea de Visión (hasta 3 saltos encadenados)
+      // 2. Monstruo Tímido (Reactivo a la Visión · hasta 3 emboscadas en cadena)
       for (let chain = 0; chain < 3; chain++) {
         const observers = [];
         for (let r = 0; r < 8; r++) {
@@ -3725,12 +3764,19 @@ export class ChessEngine {
         st.prevC = fromC;
         st.r = pick.r;
         st.c = pick.c;
-        event.steps.push({ fromR, fromC, toR: pick.r, toC: pick.c, kill });
+        event.steps.push({
+          fromR,
+          fromC,
+          toR: pick.r,
+          toC: pick.c,
+          kill,
+          boardAfterStep: recordChoreography ? cloneBoard(this.board) : null,
+        });
 
         if (this.status !== 'playing') break;
       }
     } else if (st.type === 'anomaly_fracture') {
-      // 3. Entidad de Fisura (Errática + aura 3x3 de fractura)
+      // 3. Heraldo de la Fisura (Desplazamiento espectral + Pulso sísmico 3x3)
       const emptyAdj = [];
       for (let dr = -1; dr <= 1; dr++) {
         for (let dc = -1; dc <= 1; dc++) {
@@ -3764,6 +3810,10 @@ export class ChessEngine {
         event.steps.push({ fromR, fromC, toR: dest.r, toC: dest.c, kill: null });
       }
 
+      if (recordChoreography) {
+        event.boardAfterMove = cloneBoard(this.board);
+      }
+
       // Apply +1 fractureStacks to all pieces in 3x3 ring around (st.r, st.c)
       for (let dr = -1; dr <= 1; dr++) {
         for (let dc = -1; dc <= 1; dc++) {
@@ -3771,6 +3821,7 @@ export class ChessEngine {
           const nr = st.r + dr;
           const nc = st.c + dc;
           if (!inBounds(nr, nc)) continue;
+          event.auraSquares.push({ r: nr, c: nc });
           const victim = this.board[nr][nc];
           if (!victim || victim.color === 'neutral' || victim.invulnerable) continue;
           if (!victim.state) victim.state = {};

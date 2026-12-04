@@ -4753,6 +4753,133 @@ dialog.cc-dialog::backdrop {
   animation: cc-fx-anomaly-dark 520ms ease-out forwards;
 }
 
+/* Anomaly Frequency Selector & On-Board Badge */
+.anomaly-freq-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.anomaly-freq-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  z-index: 7;
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-size: 0.58rem;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  pointer-events: none;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.75);
+}
+
+.anomaly-freq-badge.is-dormant {
+  background: rgba(24, 24, 27, 0.92);
+  border: 1px solid rgba(161, 161, 170, 0.7);
+  color: #e4e4e7;
+}
+
+.anomaly-freq-badge.is-awake {
+  background: rgba(185, 28, 28, 0.96);
+  border: 1px solid #fecaca;
+  color: #fff;
+  animation: cc-anomaly-awake-pulse 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes cc-anomaly-awake-pulse {
+  from { box-shadow: 0 0 4px rgba(239, 68, 68, 0.7); }
+  to { box-shadow: 0 0 12px rgba(248, 113, 113, 1); }
+}
+
+/* Step-by-step Anomaly Choreographies */
+.anomaly-sight-line-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 25;
+  pointer-events: none;
+  filter: drop-shadow(0 0 5px rgba(239, 68, 68, 0.95));
+}
+
+@keyframes anomaly-shriek-shake {
+  0%, 100% { transform: translate(0, 0) rotate(0deg) scale(1.08); }
+  12% { transform: translate(-5px, -2px) rotate(-6deg) scale(1.14); }
+  25% { transform: translate(6px, 2px) rotate(7deg) scale(1.16); }
+  37% { transform: translate(-6px, 1px) rotate(-7deg) scale(1.15); }
+  50% { transform: translate(5px, -2px) rotate(6deg) scale(1.18); }
+  62% { transform: translate(-5px, 2px) rotate(-6deg) scale(1.15); }
+  75% { transform: translate(6px, -1px) rotate(6deg) scale(1.16); }
+  88% { transform: translate(-4px, 1px) rotate(-4deg) scale(1.12); }
+}
+
+.board-square.is-anomaly-shrieking {
+  box-shadow: inset 0 0 0 3px #ef4444, inset 0 0 22px rgba(220, 38, 38, 0.95), 0 0 18px rgba(239, 68, 68, 0.85) !important;
+  z-index: 12;
+}
+
+.board-square.is-anomaly-shrieking .piece-svg {
+  animation: anomaly-shriek-shake 440ms linear infinite;
+  filter: drop-shadow(0 0 8px rgba(239, 68, 68, 0.95));
+}
+
+@keyframes cc-fx-anomaly-radar {
+  0% { opacity: 0.95; transform: scale(0.35); }
+  70% { opacity: 0.85; transform: scale(1.08); }
+  100% { opacity: 0; transform: scale(1.25); }
+}
+
+.ability-fx.fx-anomaly-radar {
+  border: 3px solid #ef4444;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(239, 68, 68, 0.28) 0%, transparent 70%);
+  box-shadow: 0 0 14px rgba(239, 68, 68, 0.85);
+  animation: cc-fx-anomaly-radar 320ms ease-out forwards;
+}
+
+@keyframes cc-fx-anomaly-bite {
+  0% { opacity: 1; transform: scale(0.6) rotate(-18deg); }
+  45% { opacity: 0.95; transform: scale(1.12) rotate(6deg); }
+  100% { opacity: 0; transform: scale(1.25) rotate(12deg); }
+}
+
+.ability-fx.fx-anomaly-bite {
+  background:
+    linear-gradient(45deg, transparent 42%, rgba(254, 202, 202, 0.95) 49%, #dc2626 51%, transparent 58%),
+    linear-gradient(-45deg, transparent 42%, rgba(254, 202, 202, 0.95) 49%, #dc2626 51%, transparent 58%),
+    radial-gradient(circle, rgba(185, 28, 28, 0.72) 0%, transparent 72%);
+  animation: cc-fx-anomaly-bite 360ms ease-out forwards;
+}
+
+.ability-fx.fx-anomaly-trail {
+  background: radial-gradient(circle, rgba(139, 92, 246, 0.65) 0%, rgba(59, 7, 100, 0.4) 55%, transparent 80%);
+  animation: cc-fx-anomaly-dark 360ms ease-out forwards;
+}
+
+@keyframes cc-fx-anomaly-wave {
+  0% { opacity: 0.92; transform: scale(0.5); }
+  65% { opacity: 0.75; transform: scale(1.06); }
+  100% { opacity: 0; transform: scale(1.16); }
+}
+
+.ability-fx.fx-anomaly-wave {
+  background: radial-gradient(circle, rgba(168, 85, 247, 0.58) 0%, rgba(126, 34, 206, 0.32) 60%, transparent 85%);
+  border: 2px solid rgba(216, 180, 254, 0.85);
+  border-radius: 8px;
+  animation: cc-fx-anomaly-wave 360ms ease-out forwards;
+}
+
+@keyframes cc-fx-anomaly-shatter {
+  0% { opacity: 1; transform: scale(0.8); }
+  50% { opacity: 0.95; transform: scale(1.18) rotate(10deg); }
+  100% { opacity: 0; transform: scale(1.38) rotate(-8deg); }
+}
+
+.ability-fx.fx-anomaly-shatter {
+  background:
+    conic-gradient(from 15deg, rgba(216, 180, 254, 0.9) 0deg 25deg, transparent 25deg 75deg, rgba(168, 85, 247, 0.95) 75deg 110deg, transparent 110deg 175deg, rgba(233, 213, 255, 0.9) 175deg 210deg, transparent 210deg 280deg, rgba(147, 51, 234, 0.9) 280deg 315deg, transparent 315deg);
+  animation: cc-fx-anomaly-shatter 420ms ease-out forwards;
+}
+
 @media (max-width: 768px) {
   .anomaly-scenarios-grid {
     grid-template-columns: 1fr;

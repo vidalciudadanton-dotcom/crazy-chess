@@ -221,7 +221,13 @@ function computePositionHash(engine) {
 
   if (engine.anomalyState) {
     const an = engine.anomalyState;
-    mix((an.r << 6) | (an.c << 3) | (an.type === 'anomaly_weight' ? 1 : an.type === 'anomaly_sight' ? 2 : 3));
+    mix(
+      (an.r << 9) |
+        (an.c << 6) |
+        ((an.movesSinceAct || 0) << 4) |
+        ((an.frequency === 2 ? 2 : 1) << 2) |
+        (an.type === 'anomaly_weight' ? 1 : an.type === 'anomaly_sight' ? 2 : 3)
+    );
   }
 
   for (let i = 0; i < engine.tileEffects.length; i++) {
@@ -567,6 +573,14 @@ function evaluateAnomalyTactics(engine, wKing, bKing) {
   const ac = st.c;
   if (ar < 0 || ar > 7 || ac < 0 || ac > 7) return 0;
 
+  // Frequency awareness:
+  // If frequency === 2 and anomaly JUST acted (movesSinceAct === 0), it sleeps through the
+  // next move (only waking after the move after that), giving a 1-move tactical window.
+  // When it WILL act on the very next move (movesSinceAct + 1 >= frequency), apply full urgency.
+  const freq = st.frequency === 2 ? 2 : 1;
+  const willActNextMove = (st.movesSinceAct || 0) + 1 >= freq;
+  const urgency = willActNextMove ? 1.0 : 0.38;
+
   let delta = 0;
 
   if (st.type === 'anomaly_weight') {
@@ -741,7 +755,7 @@ function evaluateAnomalyTactics(engine, wKing, bKing) {
     }
   }
 
-  return delta;
+  return Math.round(delta * urgency);
 }
 
 /* ==========================================================================

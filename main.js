@@ -63,6 +63,8 @@ const state = {
   premove: null,
   inspectedPiece: null,
   isBotThinking: false,
+  isAnomalyAnimating: false,
+  anomalySeqToken: 0,
   botTurnToken: 0,
   isHintLoading: false,
   selectedSukuna: null, // { r, c, id }
@@ -115,6 +117,7 @@ const state = {
   },
   partyAnomaly: {
     scenarioId: 'anomaly_weight',
+    frequency: 1,
     whiteController: 'human',
     blackController: 'bot-1650',
     timeControlId: '10+0',
@@ -297,13 +300,13 @@ const gameBoardView = new BoardView(document.getElementById('game-board-containe
   showCoordinates: true,
   interactive: true,
   getLegalMoves: (r, c) => {
-    if (!state.engine || !state.engine.isViewingLive()) return [];
+    if (!state.engine || !state.engine.isViewingLive() || state.isAnomalyAnimating) return [];
     if (isBotsTurn(state.engine)) return [];
     return state.engine.getLegalMovesForSquare(r, c);
   },
   getPromotionChoices: () => (state.engine ? state.engine.getPromotionChoices() : ['Q', 'R', 'B', 'N']),
   canInteract: () => {
-    if (!state.engine) return false;
+    if (!state.engine || state.isAnomalyAnimating) return false;
     return state.engine.status === 'playing' && state.engine.isViewingLive();
   },
   canPremovePiece: (piece) => {
@@ -424,6 +427,8 @@ function showView(viewKey) {
   } else {
     stopClockLoop();
     state.botTurnToken++;
+    state.anomalySeqToken++;
+    state.isAnomalyAnimating = false;
     state.isBotThinking = false;
     state.isBotMatchPaused = false;
     botManager.cancelPending();
@@ -809,10 +814,10 @@ function handlePlayerMove(fromR, fromC, toR, toC, promotion = null, isBotMove = 
   state.activeTargeting = null;
   gameBoardView.clearTargetingMode();
 
-  // Play appropriate synthesized sound
+  // Play appropriate synthesized sound for the player's chess move
   if (result.move.shieldBounce) {
     soundEngine.playShieldBlock();
-  } else if (result.status !== 'playing') {
+  } else if (result.status !== 'playing' && !result.anomalyEvent) {
     soundEngine.playGameOver();
   } else if (result.move.inCheck) {
     soundEngine.playCheck();
@@ -827,51 +832,19 @@ function handlePlayerMove(fromR, fromC, toR, toC, promotion = null, isBotMove = 
   }
 
   saveAutosave();
+
+  // If a Party Anomaly acts on this turn, lock input/bot and run step-by-step async choreography!
+  if (result.anomalyEvent && result.anomalyEvent.preBoard) {
+    state.isAnomalyAnimating = true;
+    const seqToken = ++state.anomalySeqToken;
+    playAnomalySequence(result, seqToken);
+    return true;
+  }
+
   renderGameUI({ animateMove: result.move });
 
   if (result.move.shieldBounce) {
     gameBoardView.showFloatingText(result.move.toR, result.move.toC, 'Escudo roto');
-  }
-
-  // Party Anomaly post-move visual FX, dark shake & deep horror audio
-  if (result.anomalyEvent) {
-    const ev = result.anomalyEvent;
-    const hasKills = (ev.kills?.length || 0) > 0;
-    const hasFractures = (ev.fractured?.length || 0) > 0;
-    const hasSteps = (ev.steps?.length || 0) > 0;
-
-    if (hasKills) {
-      soundEngine.playAnomalyKill();
-      gameBoardView.playAnomalyBoardShake(true);
-      gameBoardView.playAbilityFx(
-        'anomaly-dark',
-        ev.kills.map((k) => ({ r: k.r, c: k.c }))
-      );
-      for (const k of ev.kills) {
-        gameBoardView.showFloatingText(k.r, k.c, k.isKing ? '¡Rey eliminado!' : '¡Eliminada!');
-      }
-    } else if (hasFractures) {
-      soundEngine.playAnomalyFracture();
-      gameBoardView.playAnomalyBoardShake(false);
-    } else if (hasSteps) {
-      soundEngine.playAnomalyMove();
-      gameBoardView.playAnomalyBoardShake(false);
-    }
-
-    if (hasSteps) {
-      const lastStep = ev.steps[ev.steps.length - 1];
-      gameBoardView.playAbilityFx('anomaly-dark', [{ r: lastStep.toR, c: lastStep.toC }]);
-    }
-
-    if (hasFractures) {
-      gameBoardView.playAbilityFx(
-        'purple',
-        ev.fractured.map((f) => ({ r: f.r, c: f.c }))
-      );
-      for (const f of ev.fractured) {
-        gameBoardView.showFloatingText(f.r, f.c, 'Fisura 1/2');
-      }
-    }
   }
 
   // Floating resource indicators when Gojo/Sukuna gain PTS or Fingers (own or allied captures)
@@ -935,6 +908,7 @@ function handlePlayerMove(fromR, fromC, toR, toC, promotion = null, isBotMove = 
 
 async function maybeTriggerBotTurn() {
   if (!state.engine || state.engine.status !== 'playing' || !state.engine.isViewingLive()) return;
+  if (state.isAnomalyAnimating) return;
   if (state.isBotMatchPaused && isBotVsBot(state.engine)) return;
   if (!isBotsTurn(state.engine)) return;
 
@@ -1304,6 +1278,7 @@ function renderGameUI(options = {}) {
     suppressedShields,
     tileEffects: snap.tileEffects,
     zoneEffects: snap.zoneEffects,
+    anomalyState: snap.anomalyState || null,
     animateMove: options.animateMove || null,
   });
 
@@ -1400,7 +1375,12 @@ function renderStatusBanner(snap, isLive) {
   const badgeEl = document.getElementById('game-mode-badge');
 
   banner.classList.remove('is-check', 'is-gameover', 'is-history');
-  const modeLabel = getMatchModeLabel(state.engine.config);
+  let modeLabel = getMatchModeLabel(state.engine.config);
+  const anomSt = snap.anomalyState || state.engine.anomalyState;
+  if (anomSt && anomSt.frequency === 2 && snap.status === 'playing') {
+    const awakeNext = (anomSt.movesSinceAct || 0) + 1 >= 2;
+    modeLabel += awakeNext ? ' · ¡Activa este turno!' : ' · 1/2';
+  }
   badgeEl.textContent = modeLabel;
   badgeEl.title = modeLabel;
 
@@ -3585,6 +3565,28 @@ function renderPartyAnomalyUI() {
   populateControllerSelect(document.getElementById('anomaly-white-controller'), draft.whiteController);
   populateControllerSelect(document.getElementById('anomaly-black-controller'), draft.blackController);
 
+  const freqGrid = document.getElementById('anomaly-frequency-grid');
+  if (freqGrid) {
+    const freqOptions = [
+      { id: 1, title: 'Cada movimiento', desc: '1 turno (tras Blancas y tras Negras)' },
+      { id: 2, title: 'Cada 2 movimientos', desc: 'Ronda completa (ambos bandos mueven)' },
+    ];
+    freqGrid.replaceChildren(
+      ...freqOptions.map((opt) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `choice-chip ${draft.frequency === opt.id ? 'is-selected' : ''}`;
+        btn.innerHTML = `<strong>${opt.title}</strong><span>${opt.desc}</span>`;
+        btn.addEventListener('click', () => {
+          soundEngine.playClick();
+          draft.frequency = opt.id;
+          renderPartyAnomalyUI();
+        });
+        return btn;
+      })
+    );
+  }
+
   const timeGrid = document.getElementById('anomaly-time-grid');
   if (timeGrid) {
     timeGrid.replaceChildren(
@@ -3615,6 +3617,7 @@ function launchPartyAnomalyMatch() {
   const engine = new ChessEngine({
     mode: 'party_anomaly',
     anomalyType: draft.scenarioId || 'anomaly_weight',
+    anomalyFrequency: draft.frequency === 2 ? 2 : 1,
     whiteController: wCtrl,
     blackController: bCtrl,
     opponentId,
@@ -3623,6 +3626,159 @@ function launchPartyAnomalyMatch() {
 
   soundEngine.playClick();
   startGameWithEngine(engine);
+}
+
+function waitMs(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function playAnomalySequence(result, seqToken) {
+  const ev = result.anomalyEvent;
+  const isStale = () => seqToken !== state.anomalySeqToken || !state.engine || state.currentView !== 'game';
+
+  const renderTempBoard = (boardMatrix, animateMove = null) => {
+    if (isStale() || !boardMatrix) return;
+    gameBoardView.render(boardMatrix, {
+      lastMove: result.move,
+      checkKingPos: null,
+      suppressedShields: new Set(),
+      tileEffects: state.engine.tileEffects,
+      zoneEffects: state.engine.zoneEffects,
+      anomalyState: state.engine.anomalyState || null,
+      animateMove,
+    });
+  };
+
+  try {
+    // Show player's chess move landing first before the anomaly begins its choreography
+    renderTempBoard(ev.preBoard, result.move);
+    await waitMs(170);
+    if (isStale()) return;
+
+    if (ev.type === 'anomaly_sight') {
+      // Monstruo Tímido: sight line (220ms) -> shriek shake (450ms) -> dash (180ms) -> wait (250ms) x up to 3
+      for (let i = 0; i < ev.steps.length; i++) {
+        if (isStale()) return;
+        const step = ev.steps[i];
+
+        // Step 1: Red targeting line from observer to Monstruo Tímido (220ms)
+        gameBoardView.drawAnomalySightLine(step.toR, step.toC, step.fromR, step.fromC, 220);
+        await waitMs(220);
+        if (isStale()) return;
+
+        // Step 2: Violent shriek shake + distorted scream (450ms)
+        soundEngine.playAnomalyShriek();
+        gameBoardView.playAnomalyShriekOnSquare(step.fromR, step.fromC, 450);
+        await waitMs(450);
+        if (isStale()) return;
+
+        // Step 3: High-speed ambush dash (180ms) + devour flash
+        renderTempBoard(step.boardAfterStep || state.engine.board);
+        gameBoardView.animateAnomalyStep(step.fromR, step.fromC, step.toR, step.toC, 180, 'dash');
+        soundEngine.playAnomalyKill();
+        gameBoardView.playAnomalyBoardShake(true);
+        gameBoardView.playAbilityFx('anomaly-dark', [{ r: step.toR, c: step.toC }]);
+        gameBoardView.showFloatingText(
+          step.toR,
+          step.toC,
+          step.kill?.isKing ? '¡Rey devorado!' : '¡Devorada!'
+        );
+        await waitMs(190);
+        if (isStale()) return;
+
+        // Step 4: Brief pause (250ms) on new square before chaining next observer
+        if (i < ev.steps.length - 1) {
+          await waitMs(250);
+        }
+      }
+    } else if (ev.type === 'anomaly_weight') {
+      // Sabueso Carmesí: crimson radar pulse + growl (300ms) -> heavy stride (260ms) + bite
+      if (ev.target) {
+        soundEngine.playAnomalyGrowl();
+        gameBoardView.playAbilityFx('anomaly-radar', [{ r: ev.target.r, c: ev.target.c }]);
+        await waitMs(300);
+        if (isStale()) return;
+      }
+
+      const step = ev.steps[0];
+      if (step) {
+        renderTempBoard(step.boardAfterStep || state.engine.board);
+        gameBoardView.animateAnomalyStep(step.fromR, step.fromC, step.toR, step.toC, 260, 'stride');
+        await waitMs(260);
+        if (isStale()) return;
+
+        if (step.kill) {
+          soundEngine.playAnomalyBite();
+          gameBoardView.playAnomalyBoardShake(true);
+          gameBoardView.playAbilityFx('anomaly-bite', [{ r: step.toR, c: step.toC }]);
+          gameBoardView.showFloatingText(
+            step.toR,
+            step.toC,
+            step.kill.isKing ? '¡Rey devorado!' : '¡Devorada!'
+          );
+          await waitMs(200);
+        }
+      }
+    } else if (ev.type === 'anomaly_fracture') {
+      // Heraldo de la Fisura: spectral float (300ms) -> purple 3x3 seismic wave + crack/shatter (350ms)
+      const step = ev.steps[0];
+      if (step) {
+        renderTempBoard(ev.boardAfterMove || state.engine.board);
+        soundEngine.playAnomalyWhisper();
+        gameBoardView.animateAnomalyStep(step.fromR, step.fromC, step.toR, step.toC, 300, 'float');
+        await waitMs(300);
+        if (isStale()) return;
+      }
+
+      // Seismic fracture pulse over 3x3 ring (350ms)
+      renderTempBoard(state.engine.board);
+      soundEngine.playAnomalyCrack();
+      gameBoardView.playAnomalyBoardShake((ev.kills?.length || 0) > 0);
+      if (ev.auraSquares?.length > 0) {
+        gameBoardView.playAbilityFx('anomaly-wave', ev.auraSquares);
+      }
+      for (const f of ev.fractured || []) {
+        gameBoardView.showFloatingText(f.r, f.c, 'Fisura 1/2');
+      }
+      if (ev.kills?.length > 0) {
+        gameBoardView.playAbilityFx(
+          'anomaly-shatter',
+          ev.kills.map((k) => ({ r: k.r, c: k.c }))
+        );
+        for (const k of ev.kills) {
+          gameBoardView.showFloatingText(k.r, k.c, k.isKing ? '¡Rey quebrado!' : '¡Quebrada!');
+        }
+      }
+      await waitMs(350);
+    }
+  } finally {
+    if (seqToken !== state.anomalySeqToken) return;
+    state.isAnomalyAnimating = false;
+    renderGameUI();
+
+    if (!state.engine) return;
+    if (state.engine.status !== 'playing') {
+      soundEngine.playGameOver();
+      triggerLiveEvaluation();
+      return;
+    }
+
+    if (isBotsTurn(state.engine)) {
+      maybeTriggerBotTurn();
+      return;
+    }
+
+    if (state.premove && state.engine.status === 'playing') {
+      const pm = state.premove;
+      state.premove = null;
+      gameBoardView.setPremove(null);
+      const legal = state.engine.getLegalMovesForSquare(pm.fromR, pm.fromC);
+      const match = legal.find((m) => m.toR === pm.toR && m.toC === pm.toC);
+      if (match) {
+        handlePlayerMove(pm.fromR, pm.fromC, pm.toR, pm.toC, match.promotion || null);
+      }
+    }
+  }
 }
 
 /* ==========================================================================

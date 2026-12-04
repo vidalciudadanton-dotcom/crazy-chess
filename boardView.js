@@ -307,12 +307,87 @@ export class BoardView {
     if (!this.container) return;
     const cls = intense ? 'is-anomaly-shake-hard' : 'is-anomaly-shake';
     this.container.classList.remove('is-anomaly-shake', 'is-anomaly-shake-hard');
-    // Force reflow so rapid consecutive anomaly actions re-trigger cleanly
     void this.container.offsetWidth;
     this.container.classList.add(cls);
     setTimeout(() => {
       this.container?.classList.remove(cls);
     }, intense ? 420 : 280);
+  }
+
+  /**
+   * Draws a brief red targeting sightline from an observing piece to Monstruo Tímido.
+   */
+  drawAnomalySightLine(fromR, fromC, toR, toC, durationMs = 220) {
+    if (!this.container) return;
+    const fVr = this.flipped ? 7 - fromR : fromR;
+    const fVc = this.flipped ? 7 - fromC : fromC;
+    const tVr = this.flipped ? 7 - toR : toR;
+    const tVc = this.flipped ? 7 - toC : toC;
+    const x1 = (fVc + 0.5) * 12.5;
+    const y1 = (fVr + 0.5) * 12.5;
+    const x2 = (tVc + 0.5) * 12.5;
+    const y2 = (tVr + 0.5) * 12.5;
+
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 100 100');
+    svg.classList.add('anomaly-sight-line-overlay');
+    svg.innerHTML =
+      `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#ef4444" stroke-width="1.35" stroke-dasharray="2.4 1.4" stroke-linecap="round" />` +
+      `<circle cx="${x1}" cy="${y1}" r="2.2" fill="#fca5a5" stroke="#dc2626" stroke-width="0.7" />` +
+      `<circle cx="${x2}" cy="${y2}" r="2.6" fill="none" stroke="#ef4444" stroke-width="0.9" />`;
+    this.container.appendChild(svg);
+    setTimeout(() => svg.remove(), durationMs + 40);
+  }
+
+  /**
+   * Runs the violent shriek shake + crimson aura on Monstruo Tímido's square before dashing.
+   */
+  playAnomalyShriekOnSquare(r, c, durationMs = 450) {
+    if (!this.container) return;
+    const sqEl = this.container.querySelector(`.board-square[data-r="${r}"][data-c="${c}"]`);
+    if (!sqEl) return;
+    sqEl.classList.add('is-anomaly-shrieking');
+    setTimeout(() => sqEl.classList.remove('is-anomaly-shrieking'), durationMs);
+  }
+
+  /**
+   * Smoothly animates the Anomaly piece from (fromR, fromC) to (toR, toC) on the rendered board.
+   */
+  animateAnomalyStep(fromR, fromC, toR, toC, durationMs = 240, style = 'stride') {
+    if (!this.container) return;
+    const sqEl = this.container.querySelector(`.board-square[data-r="${toR}"][data-c="${toC}"]`);
+    const svg = sqEl?.querySelector('.piece-svg');
+    if (!sqEl || !svg) return;
+
+    const fromVr = this.flipped ? 7 - fromR : fromR;
+    const fromVc = this.flipped ? 7 - fromC : fromC;
+    const toVr = this.flipped ? 7 - toR : toR;
+    const toVc = this.flipped ? 7 - toC : toC;
+    const dx = (fromVc - toVc) * 100;
+    const dy = (fromVr - toVr) * 100;
+
+    if (style === 'float') {
+      this.playAbilityFx('anomaly-trail', [{ r: fromR, c: fromC }]);
+    }
+
+    const easing =
+      style === 'dash'
+        ? 'cubic-bezier(0.16, 1, 0.3, 1)'
+        : style === 'float'
+          ? 'cubic-bezier(0.37, 0, 0.63, 1)'
+          : 'cubic-bezier(0.22, 1, 0.36, 1)';
+    const scaleStart = style === 'dash' ? 1.14 : style === 'stride' ? 1.1 : 1.05;
+
+    svg.style.transition = 'none';
+    svg.style.transform = `translate(${dx}%, ${dy}%) scale(${scaleStart})`;
+    void svg.getBoundingClientRect();
+    requestAnimationFrame(() => {
+      svg.style.transition = `transform ${durationMs}ms ${easing}`;
+      svg.style.transform = '';
+      setTimeout(() => {
+        if (svg) svg.style.transition = '';
+      }, durationMs + 30);
+    });
   }
 
   /**
@@ -460,6 +535,17 @@ export class BoardView {
           );
           if (isAnomalyPiece) {
             squareEl.classList.add('has-anomaly');
+            const anomSt = meta.anomalyState;
+            if (anomSt && anomSt.frequency === 2) {
+              const awakeNext = (anomSt.movesSinceAct || 0) + 1 >= 2;
+              const freqBadge = document.createElement('span');
+              freqBadge.className = `anomaly-freq-badge ${awakeNext ? 'is-awake' : 'is-dormant'}`;
+              freqBadge.textContent = awakeNext ? '¡ACTIVA!' : '1/2';
+              freqBadge.title = awakeNext
+                ? 'La Anomalía despertará al final de esta jugada'
+                : 'Contador de ronda: 1/2 (despertará tras el siguiente turno)';
+              squareEl.appendChild(freqBadge);
+            }
           }
           const svg = createPieceSvgElement(piece, this.pieceStyle);
 

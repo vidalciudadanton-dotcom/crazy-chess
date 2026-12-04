@@ -902,7 +902,7 @@
           <div>
             <span class="party-kicker anomaly-kicker">👁️ MODO FIESTA · MODO ANOMALÍA</span>
             <h1>Elige una Anomalía</h1>
-            <p>Ambos bandos juegan con el ejército Vanilla clásico. Una entidad neutral e invulnerable aparecerá en d4 o e5 y actuará tras cada jugada.</p>
+            <p>Ambos bandos juegan con el ejército Vanilla clásico. Una entidad neutral e invulnerable aparecerá en a4 o h5 (despejando el centro) y actuará según la frecuencia elegida.</p>
           </div>
           <button id="btn-anomaly-back" class="btn btn-secondary" type="button">
             ← Volver a Modo Fiesta
@@ -912,9 +912,14 @@
         <!-- 1. 3 Selectable Anomaly Scenarios -->
         <div id="anomaly-scenarios-grid" class="anomaly-scenarios-grid"></div>
 
-        <!-- 2. Controllers & Time Control -->
+        <!-- 2. Controllers, Frequency & Time Control -->
         <div class="presets-config-columns anomaly-config-columns">
           <div class="presets-config-card">
+            <div class="field-group">
+              <span class="field-label">Frecuencia de Activación</span>
+              <div id="anomaly-frequency-grid" class="choice-grid anomaly-freq-grid"></div>
+            </div>
+
             <div class="field-group">
               <span class="field-label">Controladores de Bando (Humano / Bot)</span>
               <div class="dual-controller-row">
