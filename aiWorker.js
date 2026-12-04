@@ -935,11 +935,11 @@ function generateSmartNecromancerActions(engine, inCheck, abilitySkill) {
       const hp = engine.getPieceShieldHp(p);
       const summonSquares = engine.getLegalNecromancerSummonSquares(r, c, color, board);
 
-      // 1. Magic Shield (10 PTS) when shield < 2 HP and threatened (or broken)
+      // 1. Magic Shield (10 PTS) when shield is broken (0/1 HP)
       if (
         !inCheck &&
         engine.specialPiecesHaveShield &&
-        hp < 2 &&
+        hp < 1 &&
         magic >= NECROMANCER_ABILITIES.magicShield.cost
       ) {
         const threatened = engine.isSquareAttacked(r, c, enemy, board);

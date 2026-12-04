@@ -2250,30 +2250,21 @@ function renderNecromancerAbilityPanel() {
   const magic = Number(necro.state?.magic) || 0;
   const maxMagic = Number(necro.state?.maxMagic) || 20;
 
-  // Block 1: 2-segment Magic Shield + Cursed Magic bar
+  // Block 1: Standard 1 HP Magic Shield + Cursed Magic bar
   const shieldEl = document.getElementById('necro-shield-status');
-  const seg1 = document.getElementById('necro-shield-seg-1');
-  const seg2 = document.getElementById('necro-shield-seg-2');
+  const shieldFillEl = document.getElementById('necro-shield-fill');
   if (!state.engine.specialPiecesHaveShield) {
     shieldEl.textContent = 'DESACTIVADO';
     shieldEl.className = 'necro-shield-val is-broken';
-    seg1.className = 'necro-shield-seg';
-    seg2.className = 'necro-shield-seg';
-  } else if (hp >= 2) {
-    shieldEl.textContent = '2/2 HP';
+    if (shieldFillEl) shieldFillEl.style.width = '0%';
+  } else if (hp > 0) {
+    shieldEl.textContent = 'ACTIVO (1 HP)';
     shieldEl.className = 'necro-shield-val';
-    seg1.className = 'necro-shield-seg is-full';
-    seg2.className = 'necro-shield-seg is-full';
-  } else if (hp === 1) {
-    shieldEl.textContent = '1/2 HP';
-    shieldEl.className = 'necro-shield-val is-low';
-    seg1.className = 'necro-shield-seg is-amber';
-    seg2.className = 'necro-shield-seg';
+    if (shieldFillEl) shieldFillEl.style.width = '100%';
   } else {
-    shieldEl.textContent = 'BROKEN';
+    shieldEl.textContent = 'ROTO (0 HP)';
     shieldEl.className = 'necro-shield-val is-broken';
-    seg1.className = 'necro-shield-seg';
-    seg2.className = 'necro-shield-seg';
+    if (shieldFillEl) shieldFillEl.style.width = '0%';
   }
 
   document.getElementById('necro-magic-text').textContent = `${magic}/${maxMagic} PTS`;
@@ -2337,7 +2328,7 @@ function renderNecromancerAbilityPanel() {
   btnShield.disabled = !(
     canDirect &&
     state.engine.specialPiecesHaveShield &&
-    hp < 2 &&
+    hp < 1 &&
     magic >= NECROMANCER_ABILITIES.magicShield.cost &&
     !state.engine.isKingInCheck(necro.color)
   );
@@ -2469,7 +2460,7 @@ function enterNecromancerSkill(skillId) {
     saveAutosave();
     renderGameUI();
     gameBoardView.playAbilityFx('necro-shield', res.affectedSquares);
-    gameBoardView.showFloatingText(coords.r, coords.c, 'Escudo 2/2 HP');
+    gameBoardView.showFloatingText(coords.r, coords.c, 'Escudo 1 HP');
     if (res.status === 'playing' && isBotsTurn(state.engine)) maybeTriggerBotTurn();
     else triggerLiveEvaluation();
     return;

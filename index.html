@@ -382,12 +382,11 @@
 
             <div class="gojo-stat-block">
               <div class="gojo-stat-row">
-                <span>MAGIC SHIELD</span>
-                <span id="necro-shield-status" class="necro-shield-val">2/2 HP</span>
+                <span>ESCUDO MÁGICO</span>
+                <span id="necro-shield-status" class="necro-shield-val">ACTIVO (1 HP)</span>
               </div>
-              <div class="necro-shield-segments">
-                <div id="necro-shield-seg-1" class="necro-shield-seg is-full"></div>
-                <div id="necro-shield-seg-2" class="necro-shield-seg is-full"></div>
+              <div class="gojo-bar-track">
+                <div id="necro-shield-fill" class="gojo-shield-fill" style="width: 100%"></div>
               </div>
             </div>
 
@@ -434,7 +433,7 @@
                 <span class="necro-skill-cost">10 PTS</span>
               </button>
 
-              <button id="btn-necro-shield" class="necro-skill-btn" type="button" title="Acción directa (10 PTS). Restaura el Escudo Mágico a 2/2 HP.">
+              <button id="btn-necro-shield" class="necro-skill-btn" type="button" title="Acción directa (10 PTS). Restaura el Escudo Mágico a 1 HP si estaba roto.">
                 <span class="necro-skill-name">MAGIC SHIELD</span>
                 <span class="necro-skill-cost">10 PTS</span>
               </button>

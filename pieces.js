@@ -27,7 +27,7 @@ export const CRAZY_PIECES = [
     id: 'necromancer',
     pieceType: 'M',
     name: 'El Nigromante',
-    description: 'Alfil + Caballo · Escudo Mágico 2/2 HP · Soul Vault · 5 Técnicas',
+    description: 'Alfil + Caballo · Escudo Mágico 1 HP · Soul Vault · 5 Técnicas',
   },
   {
     id: 'sovereign',
@@ -185,7 +185,7 @@ export const NECROMANCER_ABILITIES = {
     name: 'MAGIC SHIELD',
     trigger: 'direct',
     cost: 10,
-    summary: 'Acción directa (10 PTS). Restaura el Escudo Mágico del Nigromante a 2/2 HP.',
+    summary: 'Acción directa (10 PTS). Restaura el Escudo Mágico del Nigromante a 1 HP si estaba roto.',
   },
 };
 
@@ -551,7 +551,7 @@ export const PIECE_REGISTRY = {
     isRoyal: false,
     isCustom: true,
     hasShield: true,
-    shieldMaxHp: 2,
+    shieldMaxHp: 1,
     resourceLabel: 'PTS',
     abilities: [
       {
@@ -588,14 +588,14 @@ export const PIECE_REGISTRY = {
         name: 'Magic Shield (Directo)',
         cost: 10,
         unit: 'PTS',
-        summary: 'Restaura el Escudo Mágico del Nigromante a 2/2 HP si estaba dañado o roto.',
+        summary: 'Restaura el Escudo Mágico del Nigromante a 1 HP si estaba roto.',
       },
     ],
     fenChar: 'm',
-    defaultState: { magic: 0, maxMagic: 20, shield: true, shieldHp: 2, shieldMaxHp: 2 },
-    movementSummary: 'Alfil + Caballo (Princesa) · Escudo Mágico 2/2 HP · 0-20 PTS',
+    defaultState: { magic: 0, maxMagic: 20, shield: true, shieldHp: 1, shieldMaxHp: 1 },
+    movementSummary: 'Alfil + Caballo (Princesa) · Escudo Mágico 1 HP · 0-20 PTS',
     description:
-      'Maestro de la Nigromancia. Combina deslizamiento diagonal de Alfil + saltos en «L» (2×1) de Caballo por encima de cualquier pieza. Pasiva: Escudo Mágico de 2/2 HP (absorbe hasta 2 impactos de captura con rebote o de habilidad). Acumula Magia Maldita (0-20 PTS) y almacena en su Soul Vault cada enemigo capturado por él o por cualquier ficha aliada (+1 Peón, +2 Superpeón, +3 Caballo/Alfil/Grifo/Alfil Dragón, +5 Torre/Canciller, +9 Dama/Emperador, +10 Súper Fichas) para invocarlos como Zombis (coste ceil(valor/2)), además de Extramove (3), Dark Sphere (5), Launch (10), Revive (10) y Magic Shield (10). Las bajas por habilidades otorgan la mitad de PTS (mín. 1), mientras que las capturas físicas otorgan el 100 %.',
+      'Maestro de la Nigromancia. Combina deslizamiento diagonal de Alfil + saltos en «L» (2×1) de Caballo por encima de cualquier pieza. Pasiva: Escudo Mágico de 1 HP (absorbe 1 impacto de captura con rebote o de habilidad). Acumula Magia Maldita (0-20 PTS) y almacena en su Soul Vault cada enemigo capturado por él o por cualquier ficha aliada (+1 Peón, +2 Superpeón, +3 Caballo/Alfil/Grifo/Alfil Dragón, +5 Torre/Canciller, +9 Dama/Emperador, +10 Súper Fichas) para invocarlos como Zombis (coste ceil(valor/2)), además de Extramove (3), Dark Sphere (5), Launch (10), Revive (10) y Magic Shield (10). Las bajas por habilidades otorgan la mitad de PTS (mín. 1), mientras que las capturas físicas otorgan el 100 %.',
     hooks: {
       onBeforeCaptured: 'universalShield',
       onKill: null,

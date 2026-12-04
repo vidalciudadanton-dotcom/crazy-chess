@@ -97,7 +97,7 @@ export const TEAM_PRESETS = {
     backRank: [null, null, null, 'M', 'K', null, null, null],
     frontRank: ['SP', 'SP', 'SP', 'SP', 'SP', 'SP', 'SP', 'SP'],
     summary: [
-      { type: 'M', count: 1, note: 'Escudo 2/2' },
+      { type: 'M', count: 1, note: 'Escudo 1 HP' },
       { type: 'K', count: 1 },
       { type: 'SP', count: 8 },
     ],
@@ -105,11 +105,11 @@ export const TEAM_PRESETS = {
   classic_necromancer: {
     id: 'classic_necromancer',
     name: 'Clásico + Nigromante',
-    description: 'Ejército clásico sustituyendo la Dama por El Nigromante (con Escudo 2/2 HP).',
+    description: 'Ejército clásico sustituyendo la Dama por El Nigromante (con Escudo 1 HP).',
     backRank: ['R', 'N', 'B', 'M', 'K', 'B', 'N', 'R'],
     frontRank: ['P', 'P', 'P', 'P', 'P', 'P', 'P', 'P'],
     summary: [
-      { type: 'M', count: 1, note: 'Escudo 2/2' },
+      { type: 'M', count: 1, note: 'Escudo 1 HP' },
       { type: 'K', count: 1 },
       { type: 'R', count: 2 },
       { type: 'B', count: 2 },
@@ -1424,8 +1424,8 @@ export class ChessEngine {
         magic: 0,
         maxMagic: 20,
         shield: this.specialPiecesHaveShield,
-        shieldHp: this.specialPiecesHaveShield ? 2 : 0,
-        shieldMaxHp: 2,
+        shieldHp: this.specialPiecesHaveShield ? 1 : 0,
+        shieldMaxHp: 1,
       };
     }
     const maxCap = Number(necro.state.maxMagic) || 20;
@@ -4098,18 +4098,18 @@ export class ChessEngine {
       return { ok: false, error: 'No puedes usar Magic Shield mientras tu Rey esté en jaque.' };
     }
     const curHp = this.getPieceShieldHp(necro);
-    if (curHp >= 2) return { ok: false, error: 'El Escudo Mágico ya está al máximo (2/2 HP).' };
+    if (curHp >= 1) return { ok: false, error: 'El Escudo Mágico ya está activo (1/1 HP).' };
 
     const cost = NECROMANCER_ABILITIES.magicShield.cost;
     const magic = Number(necro.state?.magic) || 0;
     if (magic < cost) return { ok: false, error: `Magia insuficiente (${magic}/${cost} PTS).` };
 
     necro.state.magic = Math.max(0, magic - cost);
-    necro.state.shieldHp = 2;
-    necro.state.shieldMaxHp = 2;
+    necro.state.shieldHp = 1;
+    necro.state.shieldMaxHp = 1;
     necro.state.shield = true;
 
-    const fin = this._finalizeTurnAction(moverColor, 'M:Shield(2/2)', {
+    const fin = this._finalizeTurnAction(moverColor, 'M:Shield(1/1)', {
       fromR: necroR,
       fromC: necroC,
       toR: necroR,
