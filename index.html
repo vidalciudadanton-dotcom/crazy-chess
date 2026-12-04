@@ -146,15 +146,7 @@
       </div>
 
       <div class="game-layout">
-        <!-- Left: Visual Evaluation Bar -->
-        <div class="eval-bar-wrap" aria-label="Barra de evaluación">
-          <div id="eval-bar" class="eval-bar" title="Evaluación de la posición">
-            <div id="eval-bar-white" class="eval-bar-white" style="height: 50%"></div>
-            <span id="eval-bar-score" class="eval-bar-score is-white-adv">0.0</span>
-          </div>
-        </div>
-
-        <!-- Center: Players + 8x8 Interactive Board -->
+        <!-- Center: Players + Eval Bar paired with 8x8 Interactive Board -->
         <div class="board-stage">
           <!-- Top Player -->
           <div id="strip-top" class="player-strip">
@@ -168,8 +160,17 @@
             <div id="game-clock-top" class="player-clock">10:00</div>
           </div>
 
-          <!-- Board -->
-          <div id="game-board-container" class="game-board-frame" aria-label="Tablero de partida"></div>
+          <!-- Paired Eval Bar + Square Board (exact 1:1 matched height on desktop, horizontal bar on <= 900px) -->
+          <div class="board-and-eval-row">
+            <div class="eval-bar-wrap" aria-label="Barra de evaluación">
+              <div id="eval-bar" class="eval-bar" title="Evaluación de la posición">
+                <div id="eval-bar-white" class="eval-bar-white" style="--eval-white-pct: 50%"></div>
+                <span id="eval-bar-score" class="eval-bar-score is-white-adv">0.0</span>
+              </div>
+            </div>
+
+            <div id="game-board-container" class="game-board-frame" aria-label="Tablero de partida"></div>
+          </div>
 
           <!-- Bottom Player -->
           <div id="strip-bottom" class="player-strip">

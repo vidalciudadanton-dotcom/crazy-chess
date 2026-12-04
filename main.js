@@ -8,7 +8,7 @@
  * - FEN import/export & PGN export, JSON Snapshot autosave
  */
 
-import { BoardView } from './boardView.js';
+import { ANOMALY_ANIM_CONFIG, BoardView } from './boardView.js';
 import { OPPONENTS, botManager, getOpponentById } from './botManager.js';
 import {
   ChessEngine,
@@ -1457,7 +1457,8 @@ function renderStatusBanner(snap, isLive) {
 function renderEvalBar(snap) {
   const score = state.engine.evaluate(snap);
   const clamped = Math.max(-10, Math.min(10, score));
-  const whitePct = snap.status === 'checkmate'
+  const isMate = snap.status === 'checkmate' || snap.status === 'anomaly_kill';
+  const whitePct = isMate
     ? (snap.winner === 'w' ? 100 : 0)
     : Math.round(50 + (clamped / 10) * 46);
 
@@ -1465,11 +1466,12 @@ function renderEvalBar(snap) {
   const scoreEl = document.getElementById('eval-bar-score');
   if (!fillEl || !scoreEl) return;
 
-  fillEl.style.height = `${whitePct}%`;
-  const whiteAdv = score >= 0;
+  // CSS variable drives `height` on desktop (vertical) and `width` on <= 900px (horizontal)
+  fillEl.style.setProperty('--eval-white-pct', `${whitePct}%`);
+  const whiteAdv = isMate ? snap.winner === 'w' : score >= 0;
   scoreEl.className = `eval-bar-score ${whiteAdv ? 'is-white-adv' : 'is-black-adv'}`;
-  if (snap.status === 'checkmate') {
-    scoreEl.textContent = 'M';
+  if (isMate) {
+    scoreEl.textContent = snap.status === 'anomaly_kill' ? '✕' : 'M';
   } else {
     scoreEl.textContent = `${score > 0 ? '+' : ''}${score.toFixed(1)}`;
   }
@@ -3650,92 +3652,103 @@ async function playAnomalySequence(result, seqToken) {
   };
 
   try {
-    // Show player's chess move landing first before the anomaly begins its choreography
+    // Show player's chess move landing first before the anomaly begins its 2x fluid choreography
     renderTempBoard(ev.preBoard, result.move);
-    await waitMs(170);
+    await waitMs(ANOMALY_ANIM_CONFIG.scaled(ANOMALY_ANIM_CONFIG.preMoveLeadMs));
     if (isStale()) return;
 
     if (ev.type === 'anomaly_sight') {
-      // Monstruo Tímido: sight line (220ms) -> shriek shake (450ms) -> dash (180ms) -> wait (250ms) x up to 3
+      // Monstruo Tímido (2x slower): sight line (900ms) -> shriek shake (1300ms) -> dash (640ms) -> pause (800ms)
+      const detectMs = ANOMALY_ANIM_CONFIG.scaled(ANOMALY_ANIM_CONFIG.sight.detectMs);
+      const shriekMs = ANOMALY_ANIM_CONFIG.scaled(ANOMALY_ANIM_CONFIG.sight.shriekMs);
+      const dashMs = ANOMALY_ANIM_CONFIG.scaled(ANOMALY_ANIM_CONFIG.sight.dashMs);
+      const chainPauseMs = ANOMALY_ANIM_CONFIG.scaled(ANOMALY_ANIM_CONFIG.sight.chainPauseMs);
+
       for (let i = 0; i < ev.steps.length; i++) {
         if (isStale()) return;
         const step = ev.steps[i];
 
-        // Step 1: Red targeting line from observer to Monstruo Tímido (220ms)
-        gameBoardView.drawAnomalySightLine(step.toR, step.toC, step.fromR, step.fromC, 220);
-        await waitMs(220);
+        // Phase 1: Proportional 800x800 red sightline from observer to Monstruo Tímido (900ms)
+        gameBoardView.drawAnomalySightLine(step.toR, step.toC, step.fromR, step.fromC, detectMs);
+        await waitMs(detectMs);
         if (isStale()) return;
 
-        // Step 2: Violent shriek shake + distorted scream (450ms)
-        soundEngine.playAnomalyShriek();
-        gameBoardView.playAnomalyShriekOnSquare(step.fromR, step.fromC, 450);
-        await waitMs(450);
+        // Phase 2: Violent shriek shake + distorted scream (1300ms)
+        soundEngine.playAnomalyShriek(shriekMs / 1000);
+        gameBoardView.playAnomalyShriekOnSquare(step.fromR, step.fromC, shriekMs);
+        await waitMs(shriekMs);
         if (isStale()) return;
 
-        // Step 3: High-speed ambush dash (180ms) + devour flash
+        // Phase 3: Fluid ambush glide (640ms) + devour flash
         renderTempBoard(step.boardAfterStep || state.engine.board);
-        gameBoardView.animateAnomalyStep(step.fromR, step.fromC, step.toR, step.toC, 180, 'dash');
+        gameBoardView.animateAnomalyStep(step.fromR, step.fromC, step.toR, step.toC, dashMs, 'dash');
         soundEngine.playAnomalyKill();
         gameBoardView.playAnomalyBoardShake(true);
-        gameBoardView.playAbilityFx('anomaly-dark', [{ r: step.toR, c: step.toC }]);
+        gameBoardView.playAbilityFx('anomaly-dark', [{ r: step.toR, c: step.toC }], Math.round(dashMs * 1.1));
         gameBoardView.showFloatingText(
           step.toR,
           step.toC,
           step.kill?.isKing ? '¡Rey devorado!' : '¡Devorada!'
         );
-        await waitMs(190);
+        await waitMs(dashMs);
         if (isStale()) return;
 
-        // Step 4: Brief pause (250ms) on new square before chaining next observer
-        if (i < ev.steps.length - 1) {
-          await waitMs(250);
-        }
+        // Phase 4: Pause (800ms) on captured square before evaluating/executing next chain jump
+        await waitMs(chainPauseMs);
       }
     } else if (ev.type === 'anomaly_weight') {
-      // Sabueso Carmesí: crimson radar pulse + growl (300ms) -> heavy stride (260ms) + bite
+      // Sabueso Carmesí (2x slower): crimson radar pulse + growl (600ms) -> heavy stride (520ms) + bite (450ms)
+      const radarMs = ANOMALY_ANIM_CONFIG.scaled(ANOMALY_ANIM_CONFIG.weight.radarMs);
+      const strideMs = ANOMALY_ANIM_CONFIG.scaled(ANOMALY_ANIM_CONFIG.weight.strideMs);
+      const bitePauseMs = ANOMALY_ANIM_CONFIG.scaled(ANOMALY_ANIM_CONFIG.weight.bitePauseMs);
+
       if (ev.target) {
         soundEngine.playAnomalyGrowl();
-        gameBoardView.playAbilityFx('anomaly-radar', [{ r: ev.target.r, c: ev.target.c }]);
-        await waitMs(300);
+        gameBoardView.playAbilityFx('anomaly-radar', [{ r: ev.target.r, c: ev.target.c }], radarMs);
+        await waitMs(radarMs);
         if (isStale()) return;
       }
 
       const step = ev.steps[0];
       if (step) {
         renderTempBoard(step.boardAfterStep || state.engine.board);
-        gameBoardView.animateAnomalyStep(step.fromR, step.fromC, step.toR, step.toC, 260, 'stride');
-        await waitMs(260);
+        gameBoardView.animateAnomalyStep(step.fromR, step.fromC, step.toR, step.toC, strideMs, 'stride');
+        await waitMs(strideMs);
         if (isStale()) return;
 
         if (step.kill) {
           soundEngine.playAnomalyBite();
           gameBoardView.playAnomalyBoardShake(true);
-          gameBoardView.playAbilityFx('anomaly-bite', [{ r: step.toR, c: step.toC }]);
+          gameBoardView.playAbilityFx('anomaly-bite', [{ r: step.toR, c: step.toC }], bitePauseMs);
           gameBoardView.showFloatingText(
             step.toR,
             step.toC,
             step.kill.isKing ? '¡Rey devorado!' : '¡Devorada!'
           );
-          await waitMs(200);
+          await waitMs(bitePauseMs);
         }
       }
     } else if (ev.type === 'anomaly_fracture') {
-      // Heraldo de la Fisura: spectral float (300ms) -> purple 3x3 seismic wave + crack/shatter (350ms)
+      // Heraldo de la Fisura (2x slower): vertebrae clicks + float (600ms) -> 3x3 seismic wave (700ms) + settle (450ms)
+      const floatMs = ANOMALY_ANIM_CONFIG.scaled(ANOMALY_ANIM_CONFIG.fracture.floatMs);
+      const waveMs = ANOMALY_ANIM_CONFIG.scaled(ANOMALY_ANIM_CONFIG.fracture.waveMs);
+      const settleMs = ANOMALY_ANIM_CONFIG.scaled(ANOMALY_ANIM_CONFIG.fracture.settleMs);
+
       const step = ev.steps[0];
       if (step) {
         renderTempBoard(ev.boardAfterMove || state.engine.board);
         soundEngine.playAnomalyWhisper();
-        gameBoardView.animateAnomalyStep(step.fromR, step.fromC, step.toR, step.toC, 300, 'float');
-        await waitMs(300);
+        gameBoardView.animateAnomalyStep(step.fromR, step.fromC, step.toR, step.toC, floatMs, 'float');
+        await waitMs(floatMs);
         if (isStale()) return;
       }
 
-      // Seismic fracture pulse over 3x3 ring (350ms)
+      // Seismic fracture pulse over 3x3 ring (700ms) + crack/shatter settle (450ms)
       renderTempBoard(state.engine.board);
       soundEngine.playAnomalyCrack();
       gameBoardView.playAnomalyBoardShake((ev.kills?.length || 0) > 0);
       if (ev.auraSquares?.length > 0) {
-        gameBoardView.playAbilityFx('anomaly-wave', ev.auraSquares);
+        gameBoardView.playAbilityFx('anomaly-wave', ev.auraSquares, waveMs);
       }
       for (const f of ev.fractured || []) {
         gameBoardView.showFloatingText(f.r, f.c, 'Fisura 1/2');
@@ -3743,13 +3756,16 @@ async function playAnomalySequence(result, seqToken) {
       if (ev.kills?.length > 0) {
         gameBoardView.playAbilityFx(
           'anomaly-shatter',
-          ev.kills.map((k) => ({ r: k.r, c: k.c }))
+          ev.kills.map((k) => ({ r: k.r, c: k.c })),
+          waveMs
         );
         for (const k of ev.kills) {
           gameBoardView.showFloatingText(k.r, k.c, k.isKing ? '¡Rey quebrado!' : '¡Quebrada!');
         }
       }
-      await waitMs(350);
+      await waitMs(waveMs);
+      if (isStale()) return;
+      await waitMs(settleMs);
     }
   } finally {
     if (seqToken !== state.anomalySeqToken) return;

@@ -1749,27 +1749,38 @@ button:focus-visible,
   max-width: 1260px;
   width: 100%;
   margin: 0 auto;
-  padding: 16px 22px 24px;
+  padding: 14px 20px 20px;
   display: grid;
-  grid-template-columns: 30px minmax(320px, 600px) minmax(300px, 390px);
+  grid-template-columns: minmax(280px, 648px) minmax(280px, 390px);
   gap: 16px;
   align-items: start;
   justify-content: center;
 }
 
+.board-and-eval-row {
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+}
+
 .eval-bar-wrap {
-  height: 100%;
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  padding: 54px 0;
+  align-self: stretch;
+  width: clamp(18px, 2.2vw, 28px);
+  flex-shrink: 0;
+  padding: 0;
+  min-width: 0;
 }
 
 .eval-bar {
   position: relative;
-  width: 26px;
+  width: 100%;
   height: 100%;
-  min-height: 360px;
+  min-height: 0;
   border-radius: 6px;
   overflow: hidden;
   background: #2f2d2a;
@@ -1781,9 +1792,9 @@ button:focus-visible,
 
 .eval-bar-white {
   width: 100%;
-  height: 50%;
+  height: var(--eval-white-pct, 50%);
   background: #f0f0f0;
-  transition: height 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: height 280ms cubic-bezier(0.22, 1, 0.36, 1), width 280ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .eval-bar-score {
@@ -4552,8 +4563,259 @@ dialog.cc-dialog::backdrop {
 }
 
 /* ==========================================================================
-   Modo Anomalía (SCP Comic Entities, Fracture Overlay & Scenario Selector)
+   Global Responsive & Dynamic Scaling Architecture
+   - Proportional 800x800 SVG overlay inside the exact 64-square board
+   - Viewport-safe 1:1 square board & synced vertical/horizontal eval-bar
+   - Zero horizontal overflow & min-width: 0 across all flex/grid children
+   - Clean <= 1200px, <= 900px, and <= 600px breakpoints
    ========================================================================== */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+/* Proportional 800x800 SVG overlay strictly aligned over all 64 squares */
+.board-overlay-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 45;
+  overflow: visible;
+}
+
+.anomaly-sight-group {
+  filter: drop-shadow(0 0 8px rgba(239, 68, 68, 0.95));
+  animation: cc-sight-pulse var(--sight-duration, 900ms) cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+@keyframes cc-sight-pulse {
+  0% { opacity: 0; }
+  12% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { opacity: 0.2; }
+}
+
+/* Use dynamic --fx-duration driven by ANOMALY_ANIM_CONFIG (2x slower pacing) */
+.ability-fx.fx-anomaly-dark {
+  animation-duration: var(--fx-duration, 700ms);
+}
+
+.ability-fx.fx-anomaly-radar {
+  animation-duration: var(--fx-duration, 600ms);
+}
+
+.ability-fx.fx-anomaly-bite {
+  animation-duration: var(--fx-duration, 450ms);
+}
+
+.ability-fx.fx-anomaly-trail {
+  animation-duration: var(--fx-duration, 540ms);
+}
+
+.ability-fx.fx-anomaly-wave {
+  animation-duration: var(--fx-duration, 700ms);
+}
+
+.ability-fx.fx-anomaly-shatter {
+  animation-duration: var(--fx-duration, 700ms);
+}
+
+/* Strictly square, viewport-safe board container + 100% scaling piece/anomaly SVGs */
+#game-board-container.game-board-frame {
+  width: min(100%, calc(100dvh - 220px));
+  max-width: 100%;
+  aspect-ratio: 1 / 1;
+  height: auto;
+  flex: 0 1 auto;
+  position: relative;
+}
+
+.board-square .piece-svg,
+.board-square.has-anomaly .piece-svg.anomaly-svg {
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+}
+
+/* Prevent flex/grid children overflow everywhere */
+.game-layout > *,
+.board-stage,
+.board-stage > *,
+.game-sidebar,
+.game-sidebar > *,
+.player-strip,
+.player-info,
+.player-info > *,
+.sukuna-panel,
+.gojo-panel,
+.necro-panel,
+.sovereign-panel,
+.soul-vault-strip,
+.move-list-box,
+.party-shell,
+.presets-teams-row > *,
+.presets-config-columns > *,
+.editor-layout > *,
+.cc-dialog,
+.topbar {
+  min-width: 0;
+}
+
+.player-name,
+.player-rating {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Floating touch confirmation bar & post-move / post-capture banners never clip viewport */
+.touch-confirm-bar,
+.gojo-post-banner,
+.necro-post-banner,
+.sovereign-post-banner {
+  max-width: calc(100vw - 24px);
+  flex-wrap: wrap;
+  font-size: clamp(0.74rem, 2.2vw, 0.9rem);
+}
+
+.cc-dialog {
+  max-width: calc(100vw - 20px);
+}
+
+/* <= 1200px: Tighten desktop columns so board + sidebar fit comfortably */
+@media (max-width: 1200px) {
+  .game-layout {
+    grid-template-columns: minmax(260px, 560px) minmax(260px, 340px);
+    padding: 12px 14px 18px;
+    gap: 12px;
+  }
+
+  .presets-teams-row {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .presets-swap-col {
+    flex-direction: row;
+    justify-content: center;
+  }
+}
+
+/* <= 900px: Single-column layout & Horizontal Eval Bar (16px tall) above the board */
+@media (max-width: 900px) {
+  .game-layout,
+  .editor-layout,
+  .presets-config-columns,
+  .anomaly-scenarios-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .game-layout {
+    max-width: 100%;
+    padding: 8px 10px 16px;
+  }
+
+  .board-and-eval-row {
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+
+  /* Keep eval-bar visible as a sleek horizontal bar on narrow/mobile screens */
+  .game-layout .eval-bar-wrap,
+  .eval-bar-wrap {
+    display: flex !important;
+    flex-direction: row;
+    width: min(100%, calc(100dvh - 220px));
+    max-width: 100%;
+    height: 16px;
+    padding: 0;
+    align-self: center;
+  }
+
+  .eval-bar {
+    width: 100%;
+    height: 16px;
+    min-height: 16px;
+    flex-direction: row;
+    justify-content: flex-start;
+    border-radius: 999px;
+  }
+
+  .eval-bar-white {
+    height: 100% !important;
+    width: var(--eval-white-pct, 50%) !important;
+  }
+
+  .eval-bar-score {
+    top: 50%;
+    bottom: auto;
+    transform: translateY(-50%);
+    padding: 0 6px;
+    font-size: 0.62rem;
+    line-height: 1;
+  }
+
+  .eval-bar-score.is-white-adv {
+    left: 4px;
+    right: auto;
+    bottom: auto;
+    text-align: left;
+  }
+
+  .eval-bar-score.is-black-adv {
+    right: 4px;
+    left: auto;
+    top: 50%;
+    text-align: right;
+  }
+
+  .party-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .dual-controller-row {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .dual-swap-btn {
+    width: 100%;
+    min-height: 40px;
+  }
+}
+
+/* <= 600px: Compact typography, 1-column grids, zero horizontal clip */
+@media (max-width: 600px) {
+  .anomaly-freq-grid,
+  .party-submodes-grid,
+  .menu-primary-grid,
+  .option-grid,
+  .choice-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .party-shell {
+    padding: 10px 12px 18px;
+  }
+
+  .party-header h1 {
+    font-size: clamp(1.2rem, 5.5vw, 1.65rem);
+  }
+}
 
 .is-anomaly-submode {
   border-color: rgba(239, 68, 68, 0.42);
@@ -4833,7 +5095,7 @@ dialog.cc-dialog::backdrop {
   border-radius: 50%;
   background: radial-gradient(circle, rgba(239, 68, 68, 0.28) 0%, transparent 70%);
   box-shadow: 0 0 14px rgba(239, 68, 68, 0.85);
-  animation: cc-fx-anomaly-radar 320ms ease-out forwards;
+  animation: cc-fx-anomaly-radar var(--fx-duration, 600ms) cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
 
 @keyframes cc-fx-anomaly-bite {
@@ -4847,12 +5109,12 @@ dialog.cc-dialog::backdrop {
     linear-gradient(45deg, transparent 42%, rgba(254, 202, 202, 0.95) 49%, #dc2626 51%, transparent 58%),
     linear-gradient(-45deg, transparent 42%, rgba(254, 202, 202, 0.95) 49%, #dc2626 51%, transparent 58%),
     radial-gradient(circle, rgba(185, 28, 28, 0.72) 0%, transparent 72%);
-  animation: cc-fx-anomaly-bite 360ms ease-out forwards;
+  animation: cc-fx-anomaly-bite var(--fx-duration, 450ms) cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
 
 .ability-fx.fx-anomaly-trail {
   background: radial-gradient(circle, rgba(139, 92, 246, 0.65) 0%, rgba(59, 7, 100, 0.4) 55%, transparent 80%);
-  animation: cc-fx-anomaly-dark 360ms ease-out forwards;
+  animation: cc-fx-anomaly-dark var(--fx-duration, 540ms) cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
 
 @keyframes cc-fx-anomaly-wave {
@@ -4865,7 +5127,7 @@ dialog.cc-dialog::backdrop {
   background: radial-gradient(circle, rgba(168, 85, 247, 0.58) 0%, rgba(126, 34, 206, 0.32) 60%, transparent 85%);
   border: 2px solid rgba(216, 180, 254, 0.85);
   border-radius: 8px;
-  animation: cc-fx-anomaly-wave 360ms ease-out forwards;
+  animation: cc-fx-anomaly-wave var(--fx-duration, 700ms) cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
 
 @keyframes cc-fx-anomaly-shatter {
@@ -4877,7 +5139,7 @@ dialog.cc-dialog::backdrop {
 .ability-fx.fx-anomaly-shatter {
   background:
     conic-gradient(from 15deg, rgba(216, 180, 254, 0.9) 0deg 25deg, transparent 25deg 75deg, rgba(168, 85, 247, 0.95) 75deg 110deg, transparent 110deg 175deg, rgba(233, 213, 255, 0.9) 175deg 210deg, transparent 210deg 280deg, rgba(147, 51, 234, 0.9) 280deg 315deg, transparent 315deg);
-  animation: cc-fx-anomaly-shatter 420ms ease-out forwards;
+  animation: cc-fx-anomaly-shatter var(--fx-duration, 700ms) cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
 
 @media (max-width: 768px) {

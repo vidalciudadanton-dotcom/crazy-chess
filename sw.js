@@ -4,7 +4,7 @@
  * Strategy: Cache-First with background stale-while-revalidate update (100% offline-capable).
  */
 
-const CACHE_NAME = 'crazy-chess-v25';
+const CACHE_NAME = 'crazy-chess-v26';
 
 const PRECACHE_ASSETS = [
   './',

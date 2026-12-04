@@ -16,6 +16,37 @@ import { PIECE_REGISTRY, createPieceSvgElement } from './pieces.js';
 
 const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 
+/**
+ * Centralized, reusable animation pacing & easing configuration for all Party Anomalies.
+ * Applies `speedMultiplier: 2.0` so all existing & future anomaly choreographies run
+ * smoothly at 2x slower, crystal-clear pacing with GPU-accelerated CSS transforms.
+ */
+export const ANOMALY_ANIM_CONFIG = {
+  speedMultiplier: 2.0,
+  moveEasing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+  pulseEasing: 'cubic-bezier(0.4, 0, 0.2, 1)',
+  scaled(baseMs) {
+    return Math.round(baseMs * this.speedMultiplier);
+  },
+  preMoveLeadMs: 120, // x2 = 240ms
+  sight: {
+    detectMs: 450, // x2 = 900ms
+    shriekMs: 650, // x2 = 1300ms
+    dashMs: 320, // x2 = 640ms
+    chainPauseMs: 400, // x2 = 800ms
+  },
+  weight: {
+    radarMs: 300, // x2 = 600ms
+    strideMs: 260, // x2 = 520ms
+    bitePauseMs: 225, // x2 = 450ms
+  },
+  fracture: {
+    floatMs: 300, // x2 = 600ms
+    waveMs: 350, // x2 = 700ms
+    settleMs: 225, // x2 = 450ms
+  },
+};
+
 export class BoardView {
   /**
    * @param {HTMLElement} container
@@ -79,9 +110,39 @@ export class BoardView {
 
     this._boundPointerMove = this._onPointerMove.bind(this);
     this._boundPointerUp = this._onPointerUp.bind(this);
+    this._resizeTimer = null;
+    this._resizeObserver = null;
 
     if ((this.interactive || this.editorMode) && this.container) {
       this._bindEvents();
+    }
+    if (this.container) {
+      this._setupResizeWatcher();
+    }
+  }
+
+  _setupResizeWatcher() {
+    const onResize = () => {
+      if (this._resizeTimer) clearTimeout(this._resizeTimer);
+      this._resizeTimer = setTimeout(() => {
+        this._resizeTimer = null;
+        if (this.dragState?.ghostEl) {
+          this.dragState.ghostEl.remove();
+          this.dragState = null;
+        }
+        if (this.targeting && this.boardMatrix) {
+          this._updateTargetingPreviewDom();
+        }
+      }, 90);
+    };
+
+    if (typeof ResizeObserver !== 'undefined') {
+      this._resizeObserver = new ResizeObserver(onResize);
+      this._resizeObserver.observe(this.container);
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('resize', onResize, { passive: true });
+      window.addEventListener('orientationchange', onResize, { passive: true });
     }
   }
 
@@ -286,7 +347,7 @@ export class BoardView {
     return true;
   }
 
-  playAbilityFx(fxType, squares = []) {
+  playAbilityFx(fxType, squares = [], durationMs = 620) {
     if (!this.container || !Array.isArray(squares)) return;
     for (const sq of squares) {
       const el = this.container.querySelector(
@@ -295,9 +356,23 @@ export class BoardView {
       if (!el) continue;
       const fx = document.createElement('div');
       fx.className = `ability-fx fx-${fxType}`;
+      fx.style.setProperty('--fx-duration', `${durationMs}ms`);
       el.appendChild(fx);
-      setTimeout(() => fx.remove(), 620);
+      setTimeout(() => fx.remove(), durationMs + 60);
     }
+  }
+
+  /**
+   * Maps logical board coordinates (row, col) to exact center coordinates inside
+   * the proportional 800x800 SVG overlay, honoring board flip state.
+   */
+  getSquareCenter800(row, col) {
+    const visualCol = this.flipped ? 7 - col : col;
+    const visualRow = this.flipped ? 7 - row : row;
+    return {
+      cx: visualCol * 100 + 50,
+      cy: visualRow * 100 + 50,
+    };
   }
 
   /**
@@ -311,38 +386,38 @@ export class BoardView {
     this.container.classList.add(cls);
     setTimeout(() => {
       this.container?.classList.remove(cls);
-    }, intense ? 420 : 280);
+    }, intense ? 520 : 340);
   }
 
   /**
-   * Draws a brief red targeting sightline from an observing piece to Monstruo Tímido.
+   * Draws a proportional red targeting sightline inside the 800x800 board overlay SVG
+   * (z-index: 45, strictly aligned center-to-center over the 64 squares at any viewport size).
    */
-  drawAnomalySightLine(fromR, fromC, toR, toC, durationMs = 220) {
+  drawAnomalySightLine(fromR, fromC, toR, toC, durationMs = 900) {
     if (!this.container) return;
-    const fVr = this.flipped ? 7 - fromR : fromR;
-    const fVc = this.flipped ? 7 - fromC : fromC;
-    const tVr = this.flipped ? 7 - toR : toR;
-    const tVc = this.flipped ? 7 - toC : toC;
-    const x1 = (fVc + 0.5) * 12.5;
-    const y1 = (fVr + 0.5) * 12.5;
-    const x2 = (tVc + 0.5) * 12.5;
-    const y2 = (tVr + 0.5) * 12.5;
+    const overlaySvg = this.container.querySelector('.board-overlay-svg');
+    if (!overlaySvg) return;
 
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('viewBox', '0 0 100 100');
-    svg.classList.add('anomaly-sight-line-overlay');
-    svg.innerHTML =
-      `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#ef4444" stroke-width="1.35" stroke-dasharray="2.4 1.4" stroke-linecap="round" />` +
-      `<circle cx="${x1}" cy="${y1}" r="2.2" fill="#fca5a5" stroke="#dc2626" stroke-width="0.7" />` +
-      `<circle cx="${x2}" cy="${y2}" r="2.6" fill="none" stroke="#ef4444" stroke-width="0.9" />`;
-    this.container.appendChild(svg);
-    setTimeout(() => svg.remove(), durationMs + 40);
+    const p1 = this.getSquareCenter800(fromR, fromC);
+    const p2 = this.getSquareCenter800(toR, toC);
+
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    g.setAttribute('class', 'anomaly-sight-group');
+    g.style.setProperty('--sight-duration', `${durationMs}ms`);
+    g.innerHTML =
+      `<line x1="${p1.cx}" y1="${p1.cy}" x2="${p2.cx}" y2="${p2.cy}" stroke="rgba(239, 68, 68, 0.35)" stroke-width="24" stroke-linecap="round" />` +
+      `<line x1="${p1.cx}" y1="${p1.cy}" x2="${p2.cx}" y2="${p2.cy}" stroke="#ef4444" stroke-width="10" stroke-dasharray="22 12" stroke-linecap="round" />` +
+      `<circle cx="${p1.cx}" cy="${p1.cy}" r="18" fill="rgba(252, 165, 165, 0.45)" stroke="#dc2626" stroke-width="6" />` +
+      `<circle cx="${p2.cx}" cy="${p2.cy}" r="24" fill="none" stroke="#ef4444" stroke-width="7" />`;
+
+    overlaySvg.appendChild(g);
+    setTimeout(() => g.remove(), durationMs + 50);
   }
 
   /**
    * Runs the violent shriek shake + crimson aura on Monstruo Tímido's square before dashing.
    */
-  playAnomalyShriekOnSquare(r, c, durationMs = 450) {
+  playAnomalyShriekOnSquare(r, c, durationMs = 1300) {
     if (!this.container) return;
     const sqEl = this.container.querySelector(`.board-square[data-r="${r}"][data-c="${c}"]`);
     if (!sqEl) return;
@@ -351,9 +426,10 @@ export class BoardView {
   }
 
   /**
-   * Smoothly animates the Anomaly piece from (fromR, fromC) to (toR, toC) on the rendered board.
+   * Smoothly animates the Anomaly piece from (fromR, fromC) to (toR, toC) using
+   * GPU-accelerated translate3d + scale transitions driven by ANOMALY_ANIM_CONFIG.
    */
-  animateAnomalyStep(fromR, fromC, toR, toC, durationMs = 240, style = 'stride') {
+  animateAnomalyStep(fromR, fromC, toR, toC, durationMs = 520, style = 'stride') {
     if (!this.container) return;
     const sqEl = this.container.querySelector(`.board-square[data-r="${toR}"][data-c="${toC}"]`);
     const svg = sqEl?.querySelector('.piece-svg');
@@ -367,26 +443,27 @@ export class BoardView {
     const dy = (fromVr - toVr) * 100;
 
     if (style === 'float') {
-      this.playAbilityFx('anomaly-trail', [{ r: fromR, c: fromC }]);
+      this.playAbilityFx('anomaly-trail', [{ r: fromR, c: fromC }], Math.round(durationMs * 0.9));
     }
 
     const easing =
-      style === 'dash'
-        ? 'cubic-bezier(0.16, 1, 0.3, 1)'
-        : style === 'float'
-          ? 'cubic-bezier(0.37, 0, 0.63, 1)'
-          : 'cubic-bezier(0.22, 1, 0.36, 1)';
+      style === 'float' ? ANOMALY_ANIM_CONFIG.pulseEasing : ANOMALY_ANIM_CONFIG.moveEasing;
     const scaleStart = style === 'dash' ? 1.14 : style === 'stride' ? 1.1 : 1.05;
 
+    svg.style.willChange = 'transform';
     svg.style.transition = 'none';
-    svg.style.transform = `translate(${dx}%, ${dy}%) scale(${scaleStart})`;
+    svg.style.transform = `translate3d(${dx}%, ${dy}%, 0) scale(${scaleStart})`;
     void svg.getBoundingClientRect();
     requestAnimationFrame(() => {
       svg.style.transition = `transform ${durationMs}ms ${easing}`;
-      svg.style.transform = '';
+      svg.style.transform = 'translate3d(0, 0, 0) scale(1.06)';
       setTimeout(() => {
-        if (svg) svg.style.transition = '';
-      }, durationMs + 30);
+        if (svg) {
+          svg.style.transition = '';
+          svg.style.transform = '';
+          svg.style.willChange = '';
+        }
+      }, durationMs + 40);
     });
   }
 
@@ -729,8 +806,13 @@ export class BoardView {
       }
     }
 
-    // SVG Arrows Overlay
+    // SVG Arrows Overlay & Proportional 800x800 Dynamic Effects Overlay inside the 64-square board
     boardEl.appendChild(this._createArrowsOverlay());
+    const fxOverlaySvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    fxOverlaySvg.setAttribute('class', 'board-overlay-svg');
+    fxOverlaySvg.setAttribute('viewBox', '0 0 800 800');
+    fxOverlaySvg.setAttribute('preserveAspectRatio', 'none');
+    boardEl.appendChild(fxOverlaySvg);
 
     // Inline Promotion Picker directly over target square
     if (this.pendingPromotion) {
@@ -751,6 +833,7 @@ export class BoardView {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.setAttribute('class', 'board-arrows-layer');
     svg.setAttribute('viewBox', '0 0 800 800');
+    svg.setAttribute('preserveAspectRatio', 'none');
 
     const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
     const marker = document.createElementNS('http://www.w3.org/2000/svg', 'marker');

@@ -275,14 +275,14 @@ class SoundEngine {
      Party Anomaly Mode (SCP Horror / Web Audio Synthetic) SFX
      ======================================================================== */
 
-  playAnomalyShriek() {
-    // Monstruo Tímido: piercing, distorted high-pitched shriek (450ms)
+  playAnomalyShriek(durationSec = 1.25) {
+    // Monstruo Tímido: piercing, distorted high-pitched shriek synced to 1300ms phase
     if (this.muted) return;
     const ctx = this._ensureContext();
     if (!ctx) return;
     const now = ctx.currentTime;
+    const dur = Math.max(0.45, durationSec);
 
-    // Piercing sawtooth + dissonant square frequency sweep through waveshaper distortion
     const shaper = ctx.createWaveShaper();
     const curve = new Float32Array(256);
     for (let i = 0; i < 256; i++) {
@@ -293,27 +293,28 @@ class SoundEngine {
 
     const filter = ctx.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(1450, now);
-    filter.frequency.exponentialRampToValueAtTime(2400, now + 0.25);
+    filter.frequency.setValueAtTime(1320, now);
+    filter.frequency.exponentialRampToValueAtTime(2480, now + dur * 0.45);
+    filter.frequency.exponentialRampToValueAtTime(1650, now + dur);
     filter.Q.value = 3.2;
 
     const masterGain = ctx.createGain();
     masterGain.gain.setValueAtTime(0.0001, now);
-    masterGain.gain.linearRampToValueAtTime(0.14, now + 0.04);
-    masterGain.gain.setValueAtTime(0.13, now + 0.3);
-    masterGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.46);
+    masterGain.gain.linearRampToValueAtTime(0.13, now + 0.08);
+    masterGain.gain.setValueAtTime(0.12, now + dur * 0.72);
+    masterGain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
 
     const osc1 = ctx.createOscillator();
     osc1.type = 'sawtooth';
-    osc1.frequency.setValueAtTime(720, now);
-    osc1.frequency.exponentialRampToValueAtTime(1680, now + 0.16);
-    osc1.frequency.exponentialRampToValueAtTime(1260, now + 0.44);
+    osc1.frequency.setValueAtTime(680, now);
+    osc1.frequency.exponentialRampToValueAtTime(1720, now + dur * 0.32);
+    osc1.frequency.exponentialRampToValueAtTime(1240, now + dur);
 
     const osc2 = ctx.createOscillator();
     osc2.type = 'square';
-    osc2.frequency.setValueAtTime(765, now);
-    osc2.frequency.exponentialRampToValueAtTime(1790, now + 0.18);
-    osc2.frequency.exponentialRampToValueAtTime(1340, now + 0.44);
+    osc2.frequency.setValueAtTime(725, now);
+    osc2.frequency.exponentialRampToValueAtTime(1840, now + dur * 0.35);
+    osc2.frequency.exponentialRampToValueAtTime(1310, now + dur);
 
     osc1.connect(shaper);
     osc2.connect(shaper);
@@ -323,42 +324,42 @@ class SoundEngine {
 
     osc1.start(now);
     osc2.start(now);
-    osc1.stop(now + 0.47);
-    osc2.stop(now + 0.47);
-    this._playNoiseBurst(0.32, 0.07, 2200, 0.03);
+    osc1.stop(now + dur + 0.02);
+    osc2.stop(now + dur + 0.02);
+    this._playNoiseBurst(dur * 0.72, 0.06, 2200, 0.05);
   }
 
   playAnomalyGrowl() {
-    // Sabueso Carmesí: deep predatory tracking growl (300ms)
-    this._playTone(86, 52, 0.28, 'sawtooth', 0.11, 0);
-    this._playTone(62, 38, 0.3, 'triangle', 0.12, 0.02);
-    this._playNoiseBurst(0.22, 0.05, 380, 0.03);
+    // Sabueso Carmesí: deep predatory tracking growl synced to 600ms radar phase
+    this._playTone(84, 48, 0.56, 'sawtooth', 0.11, 0);
+    this._playTone(60, 36, 0.58, 'triangle', 0.12, 0.03);
+    this._playNoiseBurst(0.42, 0.05, 360, 0.05);
   }
 
   playAnomalyBite() {
     // Sabueso Carmesí: sharp crunch + heavy sub-bass bite
-    this._playTone(135, 36, 0.26, 'sawtooth', 0.14, 0);
-    this._playNoiseBurst(0.16, 0.14, 1500, 0);
-    this._playNoiseBurst(0.12, 0.1, 650, 0.06);
+    this._playTone(135, 36, 0.36, 'sawtooth', 0.14, 0);
+    this._playNoiseBurst(0.22, 0.14, 1500, 0);
+    this._playNoiseBurst(0.16, 0.1, 650, 0.09);
   }
 
   playAnomalyWhisper() {
-    // Heraldo de la Fisura (SCP-4975): 3 dry, rhythmic vertebrae/bone clicks before moving
-    const clickOffsets = [0, 0.095, 0.19];
+    // Heraldo de la Fisura (SCP-4975): 3 dry, rhythmic vertebrae/bone clicks synced to 600ms step
+    const clickOffsets = [0, 0.17, 0.34];
     for (let i = 0; i < clickOffsets.length; i++) {
       const t = clickOffsets[i];
       const pitch = i === 1 ? 1480 : 1260;
-      this._playTone(pitch, 320, 0.032, 'triangle', 0.13, t);
-      this._playTone(460, 140, 0.028, 'square', 0.06, t);
-      this._playNoiseBurst(0.026, 0.12, 2400, t);
+      this._playTone(pitch, 320, 0.038, 'triangle', 0.13, t);
+      this._playTone(460, 140, 0.032, 'square', 0.06, t);
+      this._playNoiseBurst(0.03, 0.12, 2400, t);
     }
   }
 
   playAnomalyCrack() {
-    // Heraldo de la Fisura: crystalline fracture snap + seismic pulse (350ms)
-    this._playTone(115, 44, 0.32, 'sawtooth', 0.11, 0);
-    this._playTone(960, 290, 0.14, 'triangle', 0.085, 0.02);
-    this._playNoiseBurst(0.2, 0.11, 2600, 0.02);
+    // Heraldo de la Fisura: crystalline fracture snap + seismic pulse synced to 700ms wave
+    this._playTone(112, 42, 0.62, 'sawtooth', 0.11, 0);
+    this._playTone(960, 260, 0.24, 'triangle', 0.085, 0.03);
+    this._playNoiseBurst(0.32, 0.11, 2500, 0.03);
   }
 
   playAnomalyMove() {
