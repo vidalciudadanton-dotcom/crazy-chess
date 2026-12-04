@@ -110,8 +110,8 @@ export const ANOMALY_SCENARIOS = [
   {
     id: 'anomaly_fracture',
     pieceType: 'AF',
-    code: 'SCP-049',
-    scpCode: 'SCP-049 · FISURA',
+    code: 'SCP-4975',
+    scpCode: 'SCP-4975 · FISURA',
     accentColor: '#a855f7',
     name: 'Heraldo de la Fisura',
     subtitle: 'Pulso Errático',
@@ -965,21 +965,48 @@ export const PIECE_REGISTRY = {
       'Entidad neutral e invulnerable (bloquea casilla, líneas y enroques). Al activarse se desliza al azar a 1 casilla vacía adyacente (sin volver a su casilla anterior si tiene salida) y libera un pulso de Fisura en su 3×3. Si una pieza ya tenía 1 marca, se quiebra y muere (incluidos Reyes).',
     hooks: { onBeforeCaptured: null, onKill: null, onTurnStart: null, onTurnEnd: null },
     comicSvg: `
-      <!-- Dark tattered skeletal cloak & high collar emerging from bottom -->
-      <path d="M12 104 C14 74 26 56 50 54 C74 56 86 74 88 104 Z" fill="#18181b" stroke="#111" stroke-width="3.6" stroke-linejoin="round"/>
-      <path d="M26 104 L34 66 L50 76 L66 66 L74 104 Z" fill="#27272a" stroke="#111" stroke-width="2.8"/>
-      <!-- Pointed dark hood silhouette -->
-      <path d="M24 58 C22 30 34 10 52 10 C70 10 80 28 76 58 L64 68 L36 68 Z" fill="#18181b" stroke="#111" stroke-width="3.6" stroke-linejoin="round"/>
-      <!-- Pale bone elongated plague-beak mask -->
-      <path d="M35 32 C38 22 58 20 66 30 C70 38 66 50 56 56 L22 72 C17 74 15 69 20 64 L36 48 C34 42 33 36 35 32 Z" fill="#e5e7eb" stroke="#111" stroke-width="3.5" stroke-linejoin="round"/>
-      <!-- Cel-shade grey bevel on lower beak -->
-      <path d="M20 69 L56 54 L63 44 C64 52 58 58 48 62 L22 72 Z" fill="#9ca3af"/>
-      <!-- Deep hollow black eye sockets -->
-      <ellipse cx="45" cy="37" rx="5.5" ry="6.2" fill="#09090b" stroke="#111" stroke-width="2.4"/>
-      <ellipse cx="60" cy="36" rx="4.4" ry="5.5" fill="#09090b" stroke="#111" stroke-width="2.4"/>
-      <!-- Eerie fracture cracks across mask & collar -->
-      <path d="M44 24 L48 31 M58 46 L64 52 L60 58 M34 52 L28 58" fill="none" stroke="#111" stroke-width="2.2" stroke-linecap="round"/>
-      <path d="M46 76 L50 90 L44 98 M56 80 L62 92" fill="none" stroke="#a855f7" stroke-width="2.2" stroke-linecap="round" opacity="0.85"/>
+      <!-- SCP-4975: Raised bony right arm reaching toward upper-right edge -->
+      <path d="M84 58 L95 34 L88 10 L96 10 L102 35 L91 64 Z" fill="#4a4a4a" stroke="#111" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M89 36 L94 14" fill="none" stroke="#666666" stroke-width="1.8" stroke-linecap="round"/>
+
+      <!-- Emaciated skeletal ribcage & torso on the right -->
+      <path d="M62 56 C66 46 84 46 90 58 C94 72 91 90 88 104 L62 104 C60 88 59 70 62 56 Z" fill="#4a4a4a" stroke="#111" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+      <!-- Cel-shade torso shadow -->
+      <path d="M77 52 C85 52 90 60 90 74 L87 103 L75 103 C77 86 78 68 77 52 Z" fill="#333333"/>
+      <!-- Prominent skeletal ribs & sternum -->
+      <path d="M74 58 L73 96" fill="none" stroke="#111" stroke-width="2.6" stroke-linecap="round"/>
+      <path d="M63 63 C70 61 81 61 88 65 M62 71 C70 69 81 69 88 73 M62 79 C70 77 80 77 87 81 M63 87 C70 85 79 85 86 89 M65 95 C71 93 78 93 84 96" fill="none" stroke="#111" stroke-width="2.4" stroke-linecap="round"/>
+      <path d="M65 61 C71 60 77 60 82 62 M64 69 C70 68 76 68 81 70 M64 77 C70 76 76 76 80 78" fill="none" stroke="#666666" stroke-width="1.5" stroke-linecap="round"/>
+
+      <!-- Thin angular left arm bent sharply downward -->
+      <path d="M64 60 L48 74 L56 104 L49 104 L41 73 L58 53 Z" fill="#4a4a4a" stroke="#111" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M58 57 L46 73 L52 98" fill="none" stroke="#666666" stroke-width="1.6" stroke-linecap="round"/>
+
+      <!-- Long thick arched & segmented neck curving high over top and drooping forward -->
+      <path d="M64 56 C62 34 62 12 45 10 C28 8 22 24 25 46 L40 46 C38 30 41 22 47 23 C54 24 53 38 54 56 Z" fill="#4a4a4a" stroke="#111" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <!-- Cel-shade inner neck arch shadow -->
+      <path d="M46 19 C54 20 56 36 56 54 L63 54 C62 36 61 18 48 15 Z" fill="#333333"/>
+      <!-- Cel-shade upper neck highlight -->
+      <path d="M29 38 C28 24 33 13 44 13 C52 13 56 18 58 26" fill="none" stroke="#666666" stroke-width="2.6" stroke-linecap="round"/>
+      <!-- Transverse vertebrae wrinkles / folds along the arched neck -->
+      <path d="M54 47 L63 46 M54 39 L63 38 M53 31 L62 29 M50 23 L59 19 M44 21 L49 11 M37 23 L37 12 M30 29 L24 22 M27 37 L38 35 M26 43 L39 42" fill="none" stroke="#111" stroke-width="2.1" stroke-linecap="round"/>
+
+      <!-- Avian-skull head tilted downward at end of arched neck -->
+      <path d="M18 48 C18 36 28 31 38 34 C46 37 49 46 46 55 C44 61 38 64 31 64 C22 64 17 57 18 48 Z" fill="#4a4a4a" stroke="#111" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+      <!-- Darker charcoal bevel on lower/right skull -->
+      <path d="M35 36 C43 39 47 47 44 55 C42 60 36 63 30 62 C36 57 39 47 35 36 Z" fill="#333333"/>
+      <!-- Forehead wrinkles above eye sockets -->
+      <path d="M23 39 C28 37 35 37 40 40 M25 43 C30 41 35 41 39 43" fill="none" stroke="#111" stroke-width="1.9" stroke-linecap="round"/>
+      <!-- Two large oval pitch-black eyeless sockets -->
+      <ellipse cx="26" cy="50" rx="5.2" ry="6.2" transform="rotate(-8 26 50)" fill="#0a0a0a" stroke="#111" stroke-width="2.2"/>
+      <ellipse cx="38" cy="51" rx="4.6" ry="5.8" transform="rotate(6 38 51)" fill="#0a0a0a" stroke="#111" stroke-width="2.2"/>
+
+      <!-- Long, sharp, striated avian beak pointing vertically straight down -->
+      <path d="M23 59 L40 60 L32 95 C31.4 97 29.6 97 29.2 95 Z" fill="#666666" stroke="#111" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <!-- Beak cel-shade right half -->
+      <path d="M31.5 60 L40 60 L31.2 95 Z" fill="#333333"/>
+      <!-- Beak vertical ridge & striations -->
+      <path d="M31.5 60 L30.8 94 M26 67 L36 67 M27 74 L35 74 M28 81 L33.5 81" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round"/>
     `,
   },
 };

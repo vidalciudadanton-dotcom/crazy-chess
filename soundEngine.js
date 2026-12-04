@@ -343,10 +343,15 @@ class SoundEngine {
   }
 
   playAnomalyWhisper() {
-    // Heraldo de la Fisura: hollow ethereal wind / eerie whisper (300ms)
-    this._playNoiseBurst(0.3, 0.075, 920, 0);
-    this._playTone(230, 148, 0.28, 'sine', 0.055, 0.02);
-    this._playTone(312, 196, 0.24, 'triangle', 0.035, 0.05);
+    // Heraldo de la Fisura (SCP-4975): 3 dry, rhythmic vertebrae/bone clicks before moving
+    const clickOffsets = [0, 0.095, 0.19];
+    for (let i = 0; i < clickOffsets.length; i++) {
+      const t = clickOffsets[i];
+      const pitch = i === 1 ? 1480 : 1260;
+      this._playTone(pitch, 320, 0.032, 'triangle', 0.13, t);
+      this._playTone(460, 140, 0.028, 'square', 0.06, t);
+      this._playNoiseBurst(0.026, 0.12, 2400, t);
+    }
   }
 
   playAnomalyCrack() {
