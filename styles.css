@@ -2796,7 +2796,20 @@ dialog.cc-dialog::backdrop {
   grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
 }
 
+.choice-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+.choice-grid.anomaly-freq-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .choice-chip {
+  width: 100%;
+  min-width: 0;
   background: var(--bg-elevated);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
@@ -4946,11 +4959,15 @@ body {
 
 /* <= 600px: Compact typography, 1-column grids, zero horizontal clip */
 @media (max-width: 600px) {
-  .anomaly-freq-grid,
+  .choice-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .choice-grid.anomaly-freq-grid,
+  .choice-grid.presets-choice-grid,
   .party-submodes-grid,
   .menu-primary-grid,
-  .option-grid,
-  .choice-grid {
+  .option-grid {
     grid-template-columns: 1fr;
   }
 
