@@ -172,6 +172,16 @@ export class BoardView {
         config.abilityId === 'sov-aegis')
     ) {
       this.necroSquares = config.validSquares || [];
+      if (
+        config.abilityId === 'sov-aegis' &&
+        this.necroSquares.length === 1 &&
+        this.necroSquares[0].r === config.originR &&
+        this.necroSquares[0].c === config.originC
+      ) {
+        // Direct pre-move self-Aegis: preselect Sovereign square so cyan highlight & touch confirm bar appear immediately
+        this.targetingTarget = { r: config.originR, c: config.originC };
+        this.targetingPreview = [{ r: config.originR, c: config.originC }];
+      }
     } else if (config && config.abilityId === 'sov-glory') {
       this.targetingTarget = { r: config.originR, c: config.originC };
       this.targetingPreview = ChessEngine.getGloryAreaSquares(config.originR, config.originC);

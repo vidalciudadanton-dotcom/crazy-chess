@@ -618,10 +618,11 @@ export const PIECE_REGISTRY = {
         summary: 'Evoluciona una ficha Vanilla aliada en rango 3×3 o salto 2×1 a su Variante y la marca como Exaltada.',
       },
       {
-        name: 'Égida Real (Post-movimiento)',
+        name: 'Égida Real (PRE / POST-MOVE)',
         cost: 8,
         unit: 'PTS',
-        summary: 'Otorga 1 HP de Escudo a un aliado adyacente (3×3) o restaura el Escudo de El Soberano.',
+        summary:
+          'Directo (antes de mover): restaura el Escudo de El Soberano (1 HP). Post-Move (tras mover): otorga 1 HP de Escudo y Exaltado a un aliado adyacente (3×3).',
       },
       {
         name: 'Orden de Asalto (Post-movimiento)',
@@ -640,7 +641,7 @@ export const PIECE_REGISTRY = {
     defaultState: { authority: 0, maxAuthority: 20, shield: true, shieldHp: 1, shieldMaxHp: 1 },
     movementSummary: 'Dama + Camello 3×1 (sin saltar piezas) · Escudo 1 HP · Exaltación',
     description:
-      'Comandante Supremo del tablero. Combina alcance de Dama + saltos largos de Camello (3×1) sin saltar piezas. Comienza con Escudo (1 HP). Pasiva — Soberanía Táctica: toda ficha aliada potenciada queda Exaltada y otorga +1 PTS extra a todas las Súper Fichas aliadas cuando captura un enemigo. Acumula PTS (0-20) con cualquier captura aliada para lanzar Ascensión (5), Égida Real (8, post-mov.), Orden de Asalto (10, post-mov.) y Gloria del Imperio (20, 5×5).',
+      'Comandante Supremo del tablero. Combina alcance de Dama + saltos largos de Camello (3×1) sin saltar piezas. Comienza con Escudo (1 HP). Pasiva — Soberanía Táctica: toda ficha aliada potenciada queda Exaltada y otorga +1 PTS extra a todas las Súper Fichas aliadas cuando captura un enemigo. Acumula PTS (0-20) con cualquier captura aliada para lanzar Ascensión (5), Égida Real (8, pre/post-mov.), Orden de Asalto (10, post-mov.) y Gloria del Imperio (20, 5×5).',
     hooks: {
       onBeforeCaptured: 'universalShield',
       onKill: null,

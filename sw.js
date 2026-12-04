@@ -4,7 +4,7 @@
  * Strategy: Cache-First with background stale-while-revalidate update (100% offline-capable).
  */
 
-const CACHE_NAME = 'crazy-chess-v5';
+const CACHE_NAME = 'crazy-chess-v7';
 
 const PRECACHE_ASSETS = [
   './',
@@ -60,33 +60,23 @@ self.addEventListener('fetch', (event) => {
 
   event.respondWith(
     caches.open(CACHE_NAME).then(async (cache) => {
-      const cached = await cache.match(request);
+      try {
+        const fresh = await fetch(request, { cache: 'no-cache' });
+        if (fresh && fresh.ok && fresh.type === 'basic') {
+          cache.put(request, fresh.clone()).catch(() => {});
+        }
+        return fresh;
+      } catch {
+        const cached = await cache.match(request);
+        if (cached) return cached;
 
-      const networkFetch = fetch(request)
-        .then((response) => {
-          if (response && response.ok && response.type === 'basic') {
-            cache.put(request, response.clone()).catch(() => {});
-          }
-          return response;
-        })
-        .catch(() => null);
+        if (request.mode === 'navigate') {
+          const fallback = await cache.match('./index.html');
+          if (fallback) return fallback;
+        }
 
-      // Cache-First: return cached immediately while updating in background
-      if (cached) {
-        event.waitUntil(networkFetch);
-        return cached;
+        return new Response('Sin conexión', { status: 503, statusText: 'Offline' });
       }
-
-      const fresh = await networkFetch;
-      if (fresh) return fresh;
-
-      // Offline fallback for navigation requests
-      if (request.mode === 'navigate') {
-        const fallback = await cache.match('./index.html');
-        if (fallback) return fallback;
-      }
-
-      return new Response('Sin conexión', { status: 503, statusText: 'Offline' });
     })
   );
 });
