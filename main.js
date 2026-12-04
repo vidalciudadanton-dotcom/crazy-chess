@@ -320,7 +320,11 @@ const gameBoardView = new BoardView(document.getElementById('game-board-containe
     cancelAbilityTargeting();
   },
   onTargetingPreviewChange: (preview) => {
-    updateTouchConfirmBar(preview);
+    try {
+      updateTouchConfirmBar(preview);
+    } catch (err) {
+      console.error('updateTouchConfirmBar failed', err);
+    }
   },
 });
 
@@ -3577,14 +3581,14 @@ function getAbilityConfirmLabel(abilityId) {
     'gojo-red': `ROJO · ${GOJO_ABILITIES.red.cost} PTS`,
     'gojo-blue': `AZUL · ${GOJO_ABILITIES.blue.cost} PTS`,
     'gojo-purple': `PURPLE · ${GOJO_ABILITIES.purple.cost} PTS`,
-    'necro-summon': `INVOCAR · ${NECROMANCER_ABILITIES.summon.cost} PTS`,
-    'necro-revive': `REVIVE · ${NECROMANCER_ABILITIES.revive.cost} PTS`,
-    'necro-dark-sphere': `DARK SPHERE · ${NECROMANCER_ABILITIES.darkSphere.cost} PTS`,
+    'necro-summon': `INVOCAR ZOMBI`,
+    'necro-revive': `REVIVE · ${NECROMANCER_ABILITIES.revive?.cost ?? 10} PTS`,
+    'necro-dark-sphere': `DARK SPHERE · ${NECROMANCER_ABILITIES.darkSphere?.cost ?? 5} PTS`,
     'necro-launch-pick': `LAUNCH · ELEGIR ZOMBI`,
-    'necro-launch-aim': `LAUNCH · ${NECROMANCER_ABILITIES.launch.cost} PTS`,
-    'sov-ascension': `ASCENSIÓN · ${SOVEREIGN_ABILITIES.ascension.cost} PTS`,
-    'sov-aegis': `ÉGIDA REAL · ${SOVEREIGN_ABILITIES.royalAegis.cost} PTS`,
-    'sov-glory': `GLORIA IMPERIAL · ${SOVEREIGN_ABILITIES.gloryOfEmpire.cost} PTS`,
+    'necro-launch-aim': `LAUNCH · ${NECROMANCER_ABILITIES.launch?.cost ?? 10} PTS`,
+    'sov-ascension': `ASCENSIÓN · ${SOVEREIGN_ABILITIES.ascension?.cost ?? 5} PTS`,
+    'sov-aegis': `ÉGIDA REAL · ${SOVEREIGN_ABILITIES.royalAegis?.cost ?? 8} PTS`,
+    'sov-glory': `GLORIA IMPERIAL · ${SOVEREIGN_ABILITIES.gloryOfEmpire?.cost ?? 20} PTS`,
   };
   return map[abilityId] || 'CONFIRMAR HABILIDAD';
 }
