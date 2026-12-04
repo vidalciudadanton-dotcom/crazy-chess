@@ -254,6 +254,16 @@ export function getCapturePoints(victimType) {
   return Math.min(10, def?.value || 1);
 }
 
+/**
+ * Energy / PTS / Fingers reward for kills caused directly by active abilities:
+ * 50% of capturePoints (floored), minimum 1 PTS (0 for immune Royals).
+ */
+export function getAbilityKillPoints(victimType) {
+  const cp = getCapturePoints(victimType);
+  if (cp <= 0) return 0;
+  return Math.max(1, Math.floor(cp / 2));
+}
+
 export function getAiValue(type) {
   const key = type?.toUpperCase();
   const def = PIECE_REGISTRY[key];
@@ -438,7 +448,7 @@ export const PIECE_REGISTRY = {
     defaultState: { fingers: 0, shield: true },
     movementSummary: 'Dama + paso en "L" (sin saltar piezas) · Dedos · Escudo',
     description:
-      'Rey de las Maldiciones. Combina movimiento de Dama + paso en "L" (2×1), pero sus saltos en «L» no pueden saltar por encima de otras piezas si el camino está bloqueado. Empieza con Escudo activo (absorbe 1 captura haciendo rebotar al atacante o 1 impacto de habilidad; con la regla de último recurso activa, solo se anula en jaque si el rival no tiene ninguna otra jugada legal para escapar). Acumula Dedos (0-20) cada vez que él o cualquier ficha aliada captura a un enemigo (+1 Peón, +2 Superpeón, +3 Caballo/Alfil/Grifo/Alfil Dragón, +5 Torre/Canciller, +9 Dama/Emperador, +10 Súper Fichas) para lanzar Dismantle (5), Fuga (10) y Malevolent Shrine (20, restaura el Escudo si estaba roto).',
+      'Rey de las Maldiciones. Combina movimiento de Dama + paso en "L" (2×1), pero sus saltos en «L» no pueden saltar por encima de otras piezas si el camino está bloqueado. Empieza con Escudo activo (absorbe 1 captura haciendo rebotar al atacante o 1 impacto de habilidad; con la regla de último recurso activa, solo se anula en jaque si el rival no tiene ninguna otra jugada legal para escapar). Acumula Dedos (0-20) cada vez que él o cualquier ficha aliada captura a un enemigo (+1 Peón, +2 Superpeón, +3 Caballo/Alfil/Grifo/Alfil Dragón, +5 Torre/Canciller, +9 Dama/Emperador, +10 Súper Fichas) para lanzar Dismantle (5), Fuga (10) y Malevolent Shrine (20, restaura el Escudo si estaba roto). Las bajas por habilidades otorgan la mitad de PTS (mín. 1), mientras que las capturas físicas otorgan el 100 %.',
     aiAbilityBonus(piece, r, c, engine) {
       const st = piece.state || {};
       let bonus = 0;
@@ -505,7 +515,7 @@ export const PIECE_REGISTRY = {
     defaultState: { cursedEnergy: 0, maxCursedEnergy: 20, shield: true },
     movementSummary: 'Dama + "L" 2×1 y 3×1 (sin saltar piezas) · Escudo · 0-20 PTS',
     description:
-      'Hechicero de Grado Especial. Combina Dama + paso en "L" corto (2×1) y largo (3×1), pero sus saltos en «L» no pueden saltar por encima de otras piezas si el camino está bloqueado. Comienza con Escudo activo (absorbe 1 captura haciendo rebotar al atacante o 1 impacto de habilidad; con la regla de último recurso activa, solo se anula en jaque si el rival no tiene ninguna otra jugada legal para escapar). Acumula Energía Maldita (0-20 PTS) cada vez que él o cualquier ficha aliada captura a un enemigo (+1 Peón, +2 Superpeón, +3 Caballo/Alfil/Grifo/Alfil Dragón, +5 Torre/Canciller, +9 Dama/Emperador, +10 Súper Fichas). Puede lanzar Rojo (5 PTS · acción directa de turno, proyectil máx. 6 casillas con patrón de 4 casillas) o, inmediatamente tras una captura, Azul (10 PTS · 3×3), RCT Heal (15 PTS · restaura Escudo) y Purple (20 PTS · 5×5).',
+      'Hechicero de Grado Especial. Combina Dama + paso en "L" corto (2×1) y largo (3×1), pero sus saltos en «L» no pueden saltar por encima de otras piezas si el camino está bloqueado. Comienza con Escudo activo (absorbe 1 captura haciendo rebotar al atacante o 1 impacto de habilidad; con la regla de último recurso activa, solo se anula en jaque si el rival no tiene ninguna otra jugada legal para escapar). Acumula Energía Maldita (0-20 PTS) cada vez que él o cualquier ficha aliada captura a un enemigo (+1 Peón, +2 Superpeón, +3 Caballo/Alfil/Grifo/Alfil Dragón, +5 Torre/Canciller, +9 Dama/Emperador, +10 Súper Fichas). Puede lanzar Rojo (5 PTS · acción directa de turno, proyectil máx. 6 casillas con patrón de 4 casillas) o, inmediatamente tras una captura, Azul (10 PTS · 3×3), RCT Heal (15 PTS · restaura Escudo) y Purple (20 PTS · 5×5). Las bajas por habilidades otorgan la mitad de PTS (mín. 1), mientras que las capturas físicas otorgan el 100 %.',
     aiAbilityBonus(piece, r, c, engine) {
       const st = piece.state || {};
       let bonus = 0;
@@ -585,7 +595,7 @@ export const PIECE_REGISTRY = {
     defaultState: { magic: 0, maxMagic: 20, shield: true, shieldHp: 2, shieldMaxHp: 2 },
     movementSummary: 'Alfil + Caballo (Princesa) · Escudo Mágico 2/2 HP · 0-20 PTS',
     description:
-      'Maestro de la Nigromancia. Combina deslizamiento diagonal de Alfil + saltos en «L» (2×1) de Caballo por encima de cualquier pieza. Pasiva: Escudo Mágico de 2/2 HP (absorbe hasta 2 impactos de captura con rebote o de habilidad). Acumula Magia Maldita (0-20 PTS) y almacena en su Soul Vault cada enemigo capturado por él o por cualquier ficha aliada (+1 Peón, +2 Superpeón, +3 Caballo/Alfil/Grifo/Alfil Dragón, +5 Torre/Canciller, +9 Dama/Emperador, +10 Súper Fichas) para invocarlos como Zombis (coste ceil(valor/2)), además de Extramove (3), Dark Sphere (5), Launch (10), Revive (10) y Magic Shield (10).',
+      'Maestro de la Nigromancia. Combina deslizamiento diagonal de Alfil + saltos en «L» (2×1) de Caballo por encima de cualquier pieza. Pasiva: Escudo Mágico de 2/2 HP (absorbe hasta 2 impactos de captura con rebote o de habilidad). Acumula Magia Maldita (0-20 PTS) y almacena en su Soul Vault cada enemigo capturado por él o por cualquier ficha aliada (+1 Peón, +2 Superpeón, +3 Caballo/Alfil/Grifo/Alfil Dragón, +5 Torre/Canciller, +9 Dama/Emperador, +10 Súper Fichas) para invocarlos como Zombis (coste ceil(valor/2)), además de Extramove (3), Dark Sphere (5), Launch (10), Revive (10) y Magic Shield (10). Las bajas por habilidades otorgan la mitad de PTS (mín. 1), mientras que las capturas físicas otorgan el 100 %.',
     hooks: {
       onBeforeCaptured: 'universalShield',
       onKill: null,
@@ -641,7 +651,7 @@ export const PIECE_REGISTRY = {
     defaultState: { authority: 0, maxAuthority: 20, shield: true, shieldHp: 1, shieldMaxHp: 1 },
     movementSummary: 'Dama + Camello 3×1 (sin saltar piezas) · Escudo 1 HP · Exaltación',
     description:
-      'Comandante Supremo del tablero. Combina alcance de Dama + saltos largos de Camello (3×1) sin saltar piezas. Comienza con Escudo (1 HP). Pasiva — Soberanía Táctica: toda ficha aliada potenciada queda Exaltada y otorga +1 PTS extra a todas las Súper Fichas aliadas cuando captura un enemigo. Acumula PTS (0-20) con cualquier captura aliada para lanzar Ascensión (5), Égida Real (8, pre/post-mov.), Orden de Asalto (10, post-mov.) y Gloria del Imperio (20, 5×5).',
+      'Comandante Supremo del tablero. Combina alcance de Dama + saltos largos de Camello (3×1) sin saltar piezas. Comienza con Escudo (1 HP). Pasiva — Soberanía Táctica: toda ficha aliada potenciada queda Exaltada y otorga +1 PTS extra a todas las Súper Fichas aliadas cuando captura un enemigo. Acumula PTS (0-20) con cualquier captura aliada para lanzar Ascensión (5), Égida Real (8, pre/post-mov.), Orden de Asalto (10, post-mov.) y Gloria del Imperio (20, 5×5). Las bajas por habilidades otorgan la mitad de PTS (mín. 1), mientras que las capturas físicas otorgan el 100 %.',
     hooks: {
       onBeforeCaptured: 'universalShield',
       onKill: null,

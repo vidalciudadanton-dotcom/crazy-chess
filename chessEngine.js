@@ -15,6 +15,7 @@ import {
   SUKUNA_ABILITIES,
   VARIANT_PROMOTIONS,
   createPieceInstance,
+  getAbilityKillPoints,
   getCapturePoints,
   getEnergyReward,
   getFingerReward,
@@ -1976,9 +1977,13 @@ export class ChessEngine {
         if (hit.outcome === 'killed') {
           killedByFire.push({ r: coords.r, c: coords.c, victim: hit.victim });
           if (hit.victimColor !== eff.owner) {
+            const pts = getAbilityKillPoints(hit.victimType);
             const ownerFound = this._findPieceById(eff.ownerPieceId);
             if (ownerFound) {
-              this._addSukunaFingers(ownerFound.piece, getFingerReward(hit.victimType));
+              this._addSukunaFingers(ownerFound.piece, pts);
+              this._awardAlliedSuperPiecesPoints(eff.owner, pts, ownerFound.piece.id);
+            } else {
+              this._awardAlliedSuperPiecesPoints(eff.owner, pts);
             }
           }
         } else if (hit.outcome === 'shieldBroken') {
@@ -2019,7 +2024,9 @@ export class ChessEngine {
           const hit = this.resolveAbilityHit(sq.r, sq.c, startingColor, this.board);
           if (hit.outcome === 'killed') {
             killed.push({ r: sq.r, c: sq.c });
-            this._addSukunaFingers(found.piece, getFingerReward(hit.victimType));
+            const pts = getAbilityKillPoints(hit.victimType);
+            this._addSukunaFingers(found.piece, pts);
+            this._awardAlliedSuperPiecesPoints(startingColor, pts, found.piece.id);
           } else if (hit.outcome === 'shieldBroken') {
             shieldBroken.push(hit);
           }
@@ -3439,7 +3446,7 @@ export class ChessEngine {
         const hit = this.resolveAbilityHit(sq.r, sq.c, moverColor, this.board);
         if (hit.outcome === 'killed') {
           killedSquares.push({ r: sq.r, c: sq.c, type: hit.victimType });
-          totalAoEReward += getEnergyReward(hit.victimType);
+          totalAoEReward += getAbilityKillPoints(hit.victimType);
         } else if (hit.outcome === 'shieldBroken') {
           shieldBrokenSquares.push(hit);
         }
@@ -3560,7 +3567,7 @@ export class ChessEngine {
       const hit = this.resolveAbilityHit(sq.r, sq.c, moverColor, this.board);
       if (hit.outcome === 'killed') {
         killedSquares.push({ r: sq.r, c: sq.c, type: hit.victimType });
-        totalReward += getEnergyReward(hit.victimType);
+        totalReward += getAbilityKillPoints(hit.victimType);
       } else if (hit.outcome === 'shieldBroken') {
         shieldBrokenSquares.push(hit);
       }
@@ -4052,7 +4059,7 @@ export class ChessEngine {
 
     let magicGain = null;
     if (victim.color !== moverColor) {
-      const pts = getCapturePoints(victim.type);
+      const pts = getAbilityKillPoints(victim.type);
       const gained = this._addNecromancerMagic(necro, pts);
       magicGain = { r: necroR, c: necroC, ...gained };
       this._awardAlliedSuperPiecesPoints(moverColor, pts, necro.id);
@@ -4210,7 +4217,7 @@ export class ChessEngine {
       const hit = this.resolveAbilityHit(sq.r, sq.c, moverColor, this.board, { affectAllies: true });
       if (hit.outcome === 'killed') {
         killedSquares.push({ r: sq.r, c: sq.c, type: hit.victimType, color: hit.victimColor });
-        if (hit.victimColor !== moverColor) totalReward += getCapturePoints(hit.victimType);
+        if (hit.victimColor !== moverColor) totalReward += getAbilityKillPoints(hit.victimType);
       } else if (hit.outcome === 'shieldBroken') {
         shieldBrokenSquares.push(hit);
       }
@@ -4625,7 +4632,7 @@ export class ChessEngine {
         killedSquares.push({ r: sq.r, c: sq.c, type: hit.victimType, color: hit.victimColor });
         // Only award Fingers for ENEMY kills (never for allied kills or shield breaks)
         if (hit.victimColor !== moverColor) {
-          const pts = getFingerReward(hit.victimType);
+          const pts = getAbilityKillPoints(hit.victimType);
           if (this._findPieceById(sukuna.id)) {
             this._addSukunaFingers(sukuna, pts);
           }
