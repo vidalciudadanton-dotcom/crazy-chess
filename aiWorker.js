@@ -301,17 +301,17 @@ function evaluateState(engine, usePst = true, gmTactics = true) {
       const hasShieldCap = Boolean(def?.hasShield);
       const enemyKing = piece.color === 'w' ? bKing : wKing;
 
+      const shieldHp = engine.getPieceShieldHp(piece);
       if (hasShieldCap) {
-        // Universal Shield weight: +220 cp per 1 HP of active shield (protects against wasteful shield loss)
-        const shieldHp = engine.getPieceShieldHp(piece);
+        // Strategic Shield Preservation weight: +320 cp per 1 HP of active shield
         if (shieldHp > 0) {
-          abilityBonus += shieldHp * 220;
+          abilityBonus += shieldHp * 320;
         } else {
           // Shieldless Super Piece under enemy attack = severe survival danger across all bot levels!
           const enemy = oppositeColor(piece.color);
           const underAttack = engine.isSquareAttacked(r, c, enemy, board);
           if (underAttack) {
-            abilityBonus -= gmTactics ? 310 : 220;
+            abilityBonus -= gmTactics ? 340 : 250;
           }
         }
 
@@ -336,22 +336,29 @@ function evaluateState(engine, usePst = true, gmTactics = true) {
         if (typeof def?.aiAbilityBonus === 'number') {
           abilityBonus += def.aiAbilityBonus;
         }
-        // Granted 1 HP Shield on Vanilla / Variant allies (+220 cp per HP)
-        const grantedHp = engine.getPieceShieldHp(piece);
-        if (grantedHp > 0) {
-          abilityBonus += grantedHp * 220;
+        // Granted 1 HP Shield on Vanilla / Variant allies (+320 cp per HP)
+        if (shieldHp > 0) {
+          abilityBonus += shieldHp * 320;
         }
       }
 
-      // Royal Shield-Bypass Threat (`kingThreatPenalty`):
-      // Enemy King (Classic or Swift King) COMPLETELY ignores shields and devours undefended shielded pieces!
-      if (!def?.isRoyal && enemyKing && engine.getPieceShieldHp(piece) > 0) {
-        if (engine.isPieceAttackingSquare(enemyKing.r, enemyKing.c, r, c, board)) {
-          const defendedByAlly = engine.isSquareAttacked(r, c, piece.color, board);
-          if (!defendedByAlly) {
-            abilityBonus -= Math.round(baseValue * 0.72);
-          } else {
-            abilityBonus -= 55;
+      // Shield Exposure & Royal Shield-Bypass Threat (`shieldThreatPenalty` + `kingThreatPenalty`)
+      if (!def?.isRoyal && shieldHp > 0) {
+        const enemy = oppositeColor(piece.color);
+        const defendedByAlly = engine.isSquareAttacked(r, c, piece.color, board);
+        const attackedByEnemyKing = Boolean(
+          enemyKing && engine.isPieceAttackingSquare(enemyKing.r, enemyKing.c, r, c, board)
+        );
+
+        if (attackedByEnemyKing) {
+          // Enemy King (Classic / Swift King) ignores shields completely -> lethal capture threat!
+          abilityBonus -= defendedByAlly ? 120 : Math.max(1050, Math.round(baseValue * 0.85));
+        } else if (engine.isSquareAttacked(r, c, enemy, board)) {
+          // Immediate penalty for exposing an active shield to free enemy hits (e.g. cheap Pawn/minor piece)
+          abilityBonus -= defendedByAlly ? 180 : 280;
+          // Extra Knockback disruption penalty if holding a central/offensive square that gets pushed back
+          if (r >= 2 && r <= 5 && c >= 2 && c <= 5) {
+            abilityBonus -= 35;
           }
         }
       }
@@ -723,7 +730,7 @@ function generateSmartSovereignActions(engine, inCheck) {
         }
       }
 
-      // 3. Égida Real directa (8 PTS, pre_move): restore Sovereign's own broken shield without moving
+      // 3. Égida Real directa (8 PTS, pre_move): preventive self-shield recharge when broken
       if (
         engine.specialPiecesHaveShield &&
         pts >= SOVEREIGN_ABILITIES.royalAegis.cost &&
@@ -734,7 +741,7 @@ function generateSmartSovereignActions(engine, inCheck) {
           kind: 'sovSelfAegis',
           pieceR: r,
           pieceC: c,
-          orderScore: threatened ? 3350 : 2550,
+          orderScore: threatened ? 3650 : 2850,
         });
       }
     }
@@ -935,7 +942,7 @@ function generateSmartNecromancerActions(engine, inCheck, abilitySkill) {
       const hp = engine.getPieceShieldHp(p);
       const summonSquares = engine.getLegalNecromancerSummonSquares(r, c, color, board);
 
-      // 1. Magic Shield (10 PTS) when shield is broken (0/1 HP)
+      // 1. Magic Shield (10 PTS): preventive shield recharge when broken (0/1 HP)
       if (
         !inCheck &&
         engine.specialPiecesHaveShield &&
@@ -943,14 +950,12 @@ function generateSmartNecromancerActions(engine, inCheck, abilitySkill) {
         magic >= NECROMANCER_ABILITIES.magicShield.cost
       ) {
         const threatened = engine.isSquareAttacked(r, c, enemy, board);
-        if (hp === 0 || threatened) {
-          actions.push({
-            kind: 'necroMagicShield',
-            pieceR: r,
-            pieceC: c,
-            orderScore: hp === 0 && threatened ? 3500 : 2400,
-          });
-        }
+        actions.push({
+          kind: 'necroMagicShield',
+          pieceR: r,
+          pieceC: c,
+          orderScore: threatened ? 3650 : 2850,
+        });
       }
 
       // 2. Dark Sphere (5 PTS): prioritize shielded enemy Super Pieces (strip shield + Mind Control!)
@@ -1355,6 +1360,17 @@ function scoreMoveOrdering(engine, move) {
   }
   if (move.isCastle) {
     s += 140;
+  }
+  // Prioritize safe retreat of a threatened shielded piece to preserve its shield
+  const mover = engine.board[move.fromR]?.[move.fromC];
+  if (mover && engine.getPieceShieldHp(mover) > 0) {
+    const enemy = oppositeColor(mover.color);
+    if (
+      engine.isSquareAttacked(move.fromR, move.fromC, enemy, engine.board) &&
+      !engine.isSquareAttacked(move.toR, move.toC, enemy, engine.board)
+    ) {
+      s += 420;
+    }
   }
   return s;
 }
