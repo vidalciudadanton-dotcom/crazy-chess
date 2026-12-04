@@ -401,12 +401,10 @@ function showView(viewKey) {
     state.isBotThinking = false;
     state.isBotMatchPaused = false;
     botManager.cancelPending();
-  }
-  updateBotPauseButtons();
-    botManager.cancelPending();
     saveAutosave();
     refreshResumeButton();
   }
+  updateBotPauseButtons();
 }
 
 function formatClock(ms, isUnlimited) {
