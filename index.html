@@ -735,6 +735,20 @@
             </div>
           </button>
 
+          <button id="btn-party-anomaly" class="party-submode-card is-active-submode is-anomaly-submode" type="button">
+            <div class="party-submode-top">
+              <div class="party-submode-icon" aria-hidden="true">👁️</div>
+              <span class="mode-pill mode-pill-anomaly">Nuevo · SCP</span>
+            </div>
+            <h2>Modo Anomalía</h2>
+            <p>Ajedrez Vanilla clásico con una tercera entidad neutral e invulnerable que acecha el tablero tras cada jugada.</p>
+            <div class="party-submode-tags">
+              <span>3 Escenarios SCP</span>
+              <span>Ejército Vanilla</span>
+              <span>2P Local o Bot</span>
+            </div>
+          </button>
+
           <div class="party-submode-card is-coming-soon" aria-disabled="true">
             <div class="party-submode-top">
               <div class="party-submode-icon" aria-hidden="true">🎲</div>
@@ -872,6 +886,60 @@
             <div class="presets-launch-footer">
               <button id="btn-presets-start" class="btn btn-crazy btn-lg" type="button">
                 ▶ Iniciar Partida Presets
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         VIEW 6: MODO ANOMALÍA (Configuración de Escenario SCP)
+         ================================================================ -->
+    <section id="view-party-anomaly" class="view" aria-label="Configurar Modo Anomalía">
+      <div class="party-shell anomaly-shell">
+        <div class="party-header">
+          <div>
+            <span class="party-kicker anomaly-kicker">👁️ MODO FIESTA · MODO ANOMALÍA</span>
+            <h1>Elige una Anomalía</h1>
+            <p>Ambos bandos juegan con el ejército Vanilla clásico. Una entidad neutral e invulnerable aparecerá en d4 o e5 y actuará tras cada jugada.</p>
+          </div>
+          <button id="btn-anomaly-back" class="btn btn-secondary" type="button">
+            ← Volver a Modo Fiesta
+          </button>
+        </div>
+
+        <!-- 1. 3 Selectable Anomaly Scenarios -->
+        <div id="anomaly-scenarios-grid" class="anomaly-scenarios-grid"></div>
+
+        <!-- 2. Controllers & Time Control -->
+        <div class="presets-config-columns anomaly-config-columns">
+          <div class="presets-config-card">
+            <div class="field-group">
+              <span class="field-label">Controladores de Bando (Humano / Bot)</span>
+              <div class="dual-controller-row">
+                <label class="dual-controller-field">
+                  <span class="dual-controller-label">♔ Blancas juegan con:</span>
+                  <select id="anomaly-white-controller" class="cc-select"></select>
+                </label>
+                <button id="btn-anomaly-swap-controllers" class="dual-swap-btn" type="button" title="Intercambiar Blancas y Negras" aria-label="Intercambiar Blancas y Negras">⇄</button>
+                <label class="dual-controller-field">
+                  <span class="dual-controller-label">♚ Negras juegan con:</span>
+                  <select id="anomaly-black-controller" class="cc-select"></select>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="presets-config-card">
+            <div class="field-group">
+              <span class="field-label">Ajuste de Tiempo (Reloj)</span>
+              <div id="anomaly-time-grid" class="choice-grid"></div>
+            </div>
+
+            <div class="presets-launch-footer">
+              <button id="btn-anomaly-start" class="btn btn-crazy btn-lg" type="button">
+                ▶ Iniciar Modo Anomalía
               </button>
             </div>
           </div>

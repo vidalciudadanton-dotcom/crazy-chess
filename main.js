@@ -21,6 +21,7 @@ import {
   parseFenToBoard,
 } from './chessEngine.js';
 import {
+  ANOMALY_SCENARIOS,
   CRAZY_PIECES,
   GOJO_ABILITIES,
   NECROMANCER_ABILITIES,
@@ -29,6 +30,7 @@ import {
   PIECE_STYLES,
   SOVEREIGN_ABILITIES,
   SUKUNA_ABILITIES,
+  createAnomalySvgElement,
   createGojoPortraitSvg,
   createNecromancerPortraitSvg,
   createPieceInstance,
@@ -36,6 +38,7 @@ import {
   createSovereignPortraitSvg,
   createSukunaPortraitSvg,
   getAiValue,
+  getAnomalyScenarioById,
   getCapturePoints,
   getPieceDefinition,
   pieceHasShieldCapability,
@@ -109,6 +112,12 @@ const state = {
     shieldBypassOnLastResort: true,
     alliedCapturesGrantPoints: true,
     startingEnergy: 0,
+  },
+  partyAnomaly: {
+    scenarioId: 'anomaly_weight',
+    whiteController: 'human',
+    blackController: 'bot-1650',
+    timeControlId: '10+0',
   },
 };
 
@@ -235,6 +244,10 @@ function updateBotPauseButtons() {
 
 function getMatchModeLabel(cfg) {
   if (!cfg) return 'Ajedrez Clásico';
+  if (cfg.mode === 'party_anomaly') {
+    const sc = getAnomalyScenarioById(cfg.anomalyType || 'anomaly_weight');
+    return `Anomalía: ${sc.name}`;
+  }
   if (cfg.mode === 'party_presets') {
     const wName = getTeamPresetById(cfg.whitePreset).name;
     const bName = getTeamPresetById(cfg.blackPreset).name;
@@ -250,6 +263,7 @@ const views = {
   editor: document.getElementById('view-editor'),
   partyHub: document.getElementById('view-party-hub'),
   partyPresets: document.getElementById('view-party-presets'),
+  partyAnomaly: document.getElementById('view-party-anomaly'),
 };
 
 const setupDialog = document.getElementById('dialog-match-setup');
@@ -817,6 +831,47 @@ function handlePlayerMove(fromR, fromC, toR, toC, promotion = null, isBotMove = 
 
   if (result.move.shieldBounce) {
     gameBoardView.showFloatingText(result.move.toR, result.move.toC, 'Escudo roto');
+  }
+
+  // Party Anomaly post-move visual FX, dark shake & deep horror audio
+  if (result.anomalyEvent) {
+    const ev = result.anomalyEvent;
+    const hasKills = (ev.kills?.length || 0) > 0;
+    const hasFractures = (ev.fractured?.length || 0) > 0;
+    const hasSteps = (ev.steps?.length || 0) > 0;
+
+    if (hasKills) {
+      soundEngine.playAnomalyKill();
+      gameBoardView.playAnomalyBoardShake(true);
+      gameBoardView.playAbilityFx(
+        'anomaly-dark',
+        ev.kills.map((k) => ({ r: k.r, c: k.c }))
+      );
+      for (const k of ev.kills) {
+        gameBoardView.showFloatingText(k.r, k.c, k.isKing ? '¡Rey eliminado!' : '¡Eliminada!');
+      }
+    } else if (hasFractures) {
+      soundEngine.playAnomalyFracture();
+      gameBoardView.playAnomalyBoardShake(false);
+    } else if (hasSteps) {
+      soundEngine.playAnomalyMove();
+      gameBoardView.playAnomalyBoardShake(false);
+    }
+
+    if (hasSteps) {
+      const lastStep = ev.steps[ev.steps.length - 1];
+      gameBoardView.playAbilityFx('anomaly-dark', [{ r: lastStep.toR, c: lastStep.toC }]);
+    }
+
+    if (hasFractures) {
+      gameBoardView.playAbilityFx(
+        'purple',
+        ev.fractured.map((f) => ({ r: f.r, c: f.c }))
+      );
+      for (const f of ev.fractured) {
+        gameBoardView.showFloatingText(f.r, f.c, 'Fisura 1/2');
+      }
+    }
   }
 
   // Floating resource indicators when Gojo/Sukuna gain PTS or Fingers (own or allied captures)
@@ -1592,14 +1647,17 @@ function renderPieceInspector(piece, r = null, c = null) {
 
   state.inspectedPiece = { piece, r, c };
   const def = getPieceDefinition(piece.type);
-  const colorLabel = piece.color === 'w' ? 'Blancas' : 'Negras';
+  const isAnomaly = Boolean(piece.color === 'neutral' || piece.invulnerable || def?.isAnomaly);
+  const colorLabel = isAnomaly ? 'Neutral · Invulnerable' : piece.color === 'w' ? 'Blancas' : 'Negras';
   const sqLabel = r != null && c != null ? ` · Casilla ${coordsToSquare(r, c)}` : '';
 
   iconEl.replaceChildren(createPieceSvgElement(piece, state.settings.pieceStyle));
   const zombiePrefix = piece.state?.isZombie ? '☠ Zombi · ' : '';
   const exaltedTag = piece.state?.isExalted ? ' · ♛ EXALTADO' : '';
   nameEl.textContent = `${zombiePrefix}${def ? def.name : piece.type} (${colorLabel})${exaltedTag}`;
-  if (piece.type === 'V') {
+  if (isAnomaly) {
+    valueEl.textContent = `${def ? def.valueLabel : 'Anomalía Invulnerable'}${sqLabel}`;
+  } else if (piece.type === 'V') {
     const pts = Number(piece.state?.authority) || 0;
     const shieldText = !state.engine?.specialPiecesHaveShield
       ? 'Escudo Desactivado'
@@ -1634,7 +1692,9 @@ function renderPieceInspector(piece, r = null, c = null) {
         : 'Escudo Roto';
     valueEl.textContent = `${def ? def.valueLabel : '16 pts'} · ${energy}/${maxEnergy} PTS · ${shieldText}`;
   } else {
-    valueEl.textContent = `${def ? def.valueLabel : '—'}${sqLabel}`;
+    const frac = Number(piece.state?.fractureStacks) || 0;
+    const fracTag = frac > 0 ? ` · Fisura ${frac}/2` : '';
+    valueEl.textContent = `${def ? def.valueLabel : '—'}${sqLabel}${fracTag}`;
   }
   summaryEl.textContent = def ? def.movementSummary : '';
   descEl.textContent = def ? def.description : '';
@@ -3472,6 +3532,100 @@ function launchPartyPresetsMatch() {
 }
 
 /* ==========================================================================
+   Modo Anomalía (SCP Third-Entity Party Submode)
+   ========================================================================== */
+
+function openPartyAnomaly() {
+  renderPartyAnomalyUI();
+  showView('partyAnomaly');
+}
+
+function renderPartyAnomalyUI() {
+  const draft = state.partyAnomaly;
+  const grid = document.getElementById('anomaly-scenarios-grid');
+  if (grid) {
+    grid.replaceChildren(
+      ...ANOMALY_SCENARIOS.map((sc) => {
+        const isSel = draft.scenarioId === sc.id;
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = `anomaly-scenario-card ${isSel ? 'is-selected' : ''}`;
+        card.style.setProperty('--anom-accent', sc.accentColor || '#ef4444');
+
+        const top = document.createElement('div');
+        top.className = 'anomaly-scenario-top';
+
+        const preview = document.createElement('div');
+        preview.className = 'anomaly-scenario-preview';
+        preview.appendChild(createAnomalySvgElement(sc.id));
+
+        const meta = document.createElement('div');
+        meta.className = 'anomaly-scenario-meta';
+        meta.innerHTML = `<span class="anomaly-scenario-code">${sc.scpCode}</span><strong class="anomaly-scenario-name">${sc.name}</strong><span class="anomaly-scenario-sub">${sc.subtitle}</span>`;
+
+        top.appendChild(preview);
+        top.appendChild(meta);
+
+        const summary = document.createElement('p');
+        summary.className = 'anomaly-scenario-summary';
+        summary.textContent = sc.summary;
+
+        card.appendChild(top);
+        card.appendChild(summary);
+        card.addEventListener('click', () => {
+          soundEngine.playClick();
+          draft.scenarioId = sc.id;
+          renderPartyAnomalyUI();
+        });
+        return card;
+      })
+    );
+  }
+
+  populateControllerSelect(document.getElementById('anomaly-white-controller'), draft.whiteController);
+  populateControllerSelect(document.getElementById('anomaly-black-controller'), draft.blackController);
+
+  const timeGrid = document.getElementById('anomaly-time-grid');
+  if (timeGrid) {
+    timeGrid.replaceChildren(
+      ...TIME_CONTROLS.map((tc) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `choice-chip ${draft.timeControlId === tc.id ? 'is-selected' : ''}`;
+        btn.innerHTML = `<strong>${tc.shortLabel}</strong><span>${tc.label}</span>`;
+        btn.addEventListener('click', () => {
+          soundEngine.playClick();
+          draft.timeControlId = tc.id;
+          renderPartyAnomalyUI();
+        });
+        return btn;
+      })
+    );
+  }
+}
+
+function launchPartyAnomalyMatch() {
+  const draft = state.partyAnomaly;
+  const wCtrl = document.getElementById('anomaly-white-controller')?.value || draft.whiteController || 'human';
+  const bCtrl = document.getElementById('anomaly-black-controller')?.value || draft.blackController || 'human';
+  draft.whiteController = wCtrl;
+  draft.blackController = bCtrl;
+  const opponentId = isControllerBot(bCtrl) ? bCtrl : isControllerBot(wCtrl) ? wCtrl : 'local-2p';
+
+  const engine = new ChessEngine({
+    mode: 'party_anomaly',
+    anomalyType: draft.scenarioId || 'anomaly_weight',
+    whiteController: wCtrl,
+    blackController: bCtrl,
+    opponentId,
+    timeControlId: draft.timeControlId || '10+0',
+  });
+
+  soundEngine.playClick();
+  startGameWithEngine(engine);
+}
+
+/* ==========================================================================
    FEN & PGN Dialog
    ========================================================================== */
 
@@ -3848,6 +4002,30 @@ function init() {
   }
 
   document.getElementById('btn-presets-start')?.addEventListener('click', launchPartyPresetsMatch);
+
+  // Modo Anomalía Controls
+  document.getElementById('btn-party-anomaly')?.addEventListener('click', () => {
+    soundEngine.playClick();
+    openPartyAnomaly();
+  });
+  document.getElementById('btn-anomaly-back')?.addEventListener('click', () => {
+    soundEngine.playClick();
+    openPartyHub();
+  });
+  document.getElementById('anomaly-white-controller')?.addEventListener('change', (e) => {
+    state.partyAnomaly.whiteController = e.target.value;
+  });
+  document.getElementById('anomaly-black-controller')?.addEventListener('change', (e) => {
+    state.partyAnomaly.blackController = e.target.value;
+  });
+  document.getElementById('btn-anomaly-swap-controllers')?.addEventListener('click', () => {
+    soundEngine.playClick();
+    const tmp = state.partyAnomaly.whiteController;
+    state.partyAnomaly.whiteController = state.partyAnomaly.blackController;
+    state.partyAnomaly.blackController = tmp;
+    renderPartyAnomalyUI();
+  });
+  document.getElementById('btn-anomaly-start')?.addEventListener('click', launchPartyAnomalyMatch);
 
   document.getElementById('btn-resume-game').addEventListener('click', () => {
     const saved = loadAutosave();

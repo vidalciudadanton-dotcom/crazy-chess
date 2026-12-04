@@ -270,6 +270,30 @@ class SoundEngine {
     this._playTone(523.25, 783.99, 0.34, 'sine', 0.1, 0.16);
     this._playNoiseBurst(0.24, 0.07, 1600, 0.14);
   }
+
+  /* ========================================================================
+     Party Anomaly Mode (SCP Horror / Deep Sub-Bass) SFX
+     ======================================================================== */
+
+  playAnomalyMove() {
+    // Low menacing slide rumble
+    this._playTone(92, 54, 0.22, 'sawtooth', 0.09, 0);
+    this._playTone(64, 42, 0.26, 'triangle', 0.1, 0.03);
+  }
+
+  playAnomalyFracture() {
+    // Crystalline dark crack + sub-bass pulse
+    this._playTone(110, 48, 0.28, 'sawtooth', 0.11, 0);
+    this._playTone(520, 180, 0.14, 'triangle', 0.07, 0.04);
+    this._playNoiseBurst(0.18, 0.08, 1400, 0.04);
+  }
+
+  playAnomalyKill() {
+    // Deep dread impact + dissonant screech
+    this._playTone(88, 34, 0.42, 'sawtooth', 0.14, 0);
+    this._playTone(130, 52, 0.36, 'triangle', 0.12, 0.04);
+    this._playNoiseBurst(0.28, 0.12, 750, 0.02);
+  }
 }
 
 export const soundEngine = new SoundEngine();

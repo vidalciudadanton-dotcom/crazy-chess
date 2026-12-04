@@ -301,6 +301,21 @@ export class BoardView {
   }
 
   /**
+   * Triggers a brief ominous shake + dark flash on the board when an Anomaly acts.
+   */
+  playAnomalyBoardShake(intense = false) {
+    if (!this.container) return;
+    const cls = intense ? 'is-anomaly-shake-hard' : 'is-anomaly-shake';
+    this.container.classList.remove('is-anomaly-shake', 'is-anomaly-shake-hard');
+    // Force reflow so rapid consecutive anomaly actions re-trigger cleanly
+    void this.container.offsetWidth;
+    this.container.classList.add(cls);
+    setTimeout(() => {
+      this.container?.classList.remove(cls);
+    }, intense ? 420 : 280);
+  }
+
+  /**
    * Spawns a floating status text badge rising above a board square (e.g. "+8 PTS (14/20)").
    */
   showFloatingText(r, c, text) {
@@ -440,7 +455,34 @@ export class BoardView {
         const piece = matrix?.[r]?.[c];
         if (piece) {
           squareEl.classList.add('has-piece');
+          const isAnomalyPiece = Boolean(
+            piece.color === 'neutral' || piece.invulnerable || PIECE_REGISTRY[piece.type]?.isAnomaly
+          );
+          if (isAnomalyPiece) {
+            squareEl.classList.add('has-anomaly');
+          }
           const svg = createPieceSvgElement(piece, this.pieceStyle);
+
+          // Fracture Anomaly crack overlay (1 stack = cracked, 2 stacks = shattered)
+          const fractureStacks = Number(piece.state?.fractureStacks) || 0;
+          if (fractureStacks >= 1 && !isAnomalyPiece) {
+            squareEl.classList.add('has-fracture');
+            const crackEl = document.createElement('div');
+            crackEl.className = 'fracture-crack-overlay';
+            crackEl.innerHTML =
+              '<svg viewBox="0 0 100 100" aria-hidden="true">' +
+              '<path d="M52 10 L43 34 L58 48 L36 68 L48 92" fill="none" stroke="#c084fc" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/>' +
+              '<path d="M52 10 L43 34 L58 48 L36 68 L48 92" fill="none" stroke="#111" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>' +
+              '<path d="M43 34 L24 42 M58 48 L78 40 M36 68 L20 74" fill="none" stroke="#a855f7" stroke-width="2.6" stroke-linecap="round"/>' +
+              '</svg>';
+            squareEl.appendChild(crackEl);
+
+            const fracBadge = document.createElement('span');
+            fracBadge.className = 'fracture-badge';
+            fracBadge.title = `Fisura activa (${fractureStacks}/2): otra marca de la Entidad de Fisura destruirá esta pieza`;
+            fracBadge.textContent = `${fractureStacks}/2`;
+            squareEl.appendChild(fracBadge);
+          }
 
           // Universal Shield & 2/2 HP Magic Shield visual indicator
           if (piece.state?.shield === true) {
@@ -496,6 +538,27 @@ export class BoardView {
             crown.title = 'EXALTADO (+1 PTS extra a tus Súper Fichas al capturar)';
             crown.textContent = '♛';
             squareEl.appendChild(crown);
+          }
+
+          // Anomaly post-move slide / teleport animation
+          const anomSteps = meta.animateMove?.anomalyEvent?.steps;
+          if (isAnomalyPiece && Array.isArray(anomSteps) && anomSteps.length > 0) {
+            const firstStep = anomSteps[0];
+            const lastStep = anomSteps[anomSteps.length - 1];
+            if (lastStep.toR === r && lastStep.toC === c) {
+              const fromVr = this.flipped ? 7 - firstStep.fromR : firstStep.fromR;
+              const fromVc = this.flipped ? 7 - firstStep.fromC : firstStep.fromC;
+              const dx = (fromVc - vc) * 100;
+              const dy = (fromVr - vr) * 100;
+              svg.style.transition = 'none';
+              svg.style.transform = `translate(${dx}%, ${dy}%) scale(1.08)`;
+              requestAnimationFrame(() => {
+                requestAnimationFrame(() => {
+                  svg.style.transition = 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1)';
+                  svg.style.transform = '';
+                });
+              });
+            }
           }
 
           // Universal Shield Bounce animation on attacker + Knockback slide & shatter on defender

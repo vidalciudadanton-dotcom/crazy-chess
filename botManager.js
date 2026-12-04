@@ -355,6 +355,11 @@ class BotManager {
   shouldUseWasmEngine(engine) {
     if (!engine) return false;
 
+    // Active Party Anomaly mode has a neutral invulnerable entity & custom rules
+    if (engine.config?.mode === 'party_anomaly' || engine.anomalyState) {
+      return false;
+    }
+
     // Active Crazy mode or Party Presets with non-classic teams disables WASM UCI
     if (engine.config?.mode === 'crazy' && (engine.config?.crazyPieces?.length || 0) > 0) {
       return false;

@@ -214,8 +214,14 @@ function computePositionHash(engine) {
         if (st.magic) mix((code << 7) ^ st.magic);
         if (st.authority) mix((code << 8) ^ st.authority);
         if (st.isExalted) mix(code ^ 0x33cc77);
+        if (st.fractureStacks) mix(code ^ (0x771199 * st.fractureStacks));
       }
     }
+  }
+
+  if (engine.anomalyState) {
+    const an = engine.anomalyState;
+    mix((an.r << 6) | (an.c << 3) | (an.type === 'anomaly_weight' ? 1 : an.type === 'anomaly_sight' ? 2 : 3));
   }
 
   for (let i = 0; i < engine.tileEffects.length; i++) {
@@ -242,7 +248,7 @@ function ttStore(hash, depth, flag, score, bestKey) {
    ========================================================================== */
 
 function evaluateState(engine, usePst = true, gmTactics = true) {
-  if (engine.status === 'checkmate') {
+  if (engine.status === 'checkmate' || engine.status === 'anomaly_kill') {
     return engine.winner === 'w' ? 99999 : -99999;
   }
   if (engine.status === 'stalemate' || engine.status === 'draw') {
@@ -262,7 +268,7 @@ function evaluateState(engine, usePst = true, gmTactics = true) {
     const row = board[r];
     for (let c = 0; c < 8; c++) {
       const p = row[c];
-      if (!p) continue;
+      if (!p || p.color === 'neutral' || p.invulnerable) continue;
       const def = PIECE_REGISTRY[p.type];
       if (!def?.isRoyal) {
         nonRoyalMaterialCp += getAiValue(p.type);
@@ -279,7 +285,7 @@ function evaluateState(engine, usePst = true, gmTactics = true) {
     const row = board[r];
     for (let c = 0; c < 8; c++) {
       const piece = row[c];
-      if (!piece) continue;
+      if (!piece || piece.color === 'neutral' || piece.invulnerable) continue;
 
       const def = PIECE_REGISTRY[piece.type];
       const baseValue = def?.isRoyal ? 0 : getAiValue(piece.type);
@@ -340,6 +346,10 @@ function evaluateState(engine, usePst = true, gmTactics = true) {
         if (shieldHp > 0) {
           abilityBonus += shieldHp * 320;
         }
+      }
+      // Penalize pieces cracked by Fracture Anomaly (1 more stack = instant destruction!)
+      if (Number(st.fractureStacks) >= 1) {
+        abilityBonus -= def?.isRoyal ? 450 : Math.round(baseValue * 0.35);
       }
 
       // Shield Exposure & Royal Shield-Bypass Threat (`shieldThreatPenalty` + `kingThreatPenalty`)
@@ -537,7 +547,201 @@ function evaluateState(engine, usePst = true, gmTactics = true) {
     score += sign * bonus;
   }
 
+  // Party Anomaly Mode: specialized tactical awareness for all 3 SCP anomalies
+  if (engine.anomalyState) {
+    score += evaluateAnomalyTactics(engine, wKing, bKing);
+  }
+
   return score;
+}
+
+/**
+ * Evaluates tactical threats and opportunities created by the active neutral Anomaly.
+ * Positive values favor White, negative values favor Black.
+ */
+function evaluateAnomalyTactics(engine, wKing, bKing) {
+  const st = engine.anomalyState;
+  if (!st) return 0;
+  const board = engine.board;
+  const ar = st.r;
+  const ac = st.c;
+  if (ar < 0 || ar > 7 || ac < 0 || ac > 7) return 0;
+
+  let delta = 0;
+
+  if (st.type === 'anomaly_weight') {
+    // 1. Rastreadora de Valor: predict next target & step square
+    const cands = [];
+    for (const side of ['w', 'b']) {
+      const rec = st.lastMoved?.[side];
+      if (!rec) continue;
+      let found = rec.pieceId ? engine._findPieceById(rec.pieceId, board) : null;
+      if (!found) {
+        const atSq = board[rec.r]?.[rec.c];
+        if (atSq && atSq.color === side) found = { piece: atSq, r: rec.r, c: rec.c };
+      }
+      if (found) {
+        cands.push({
+          r: found.r,
+          c: found.c,
+          value: engine._getAnomalyClassicValue(found.piece.type),
+          cheb: Math.max(Math.abs(found.r - ar), Math.abs(found.c - ac)),
+          euclSq: (found.r - ar) ** 2 + (found.c - ac) ** 2,
+          moveSeq: rec.moveSeq || 0,
+        });
+      }
+    }
+
+    let nextR = ar;
+    let nextC = ac;
+    if (cands.length > 0) {
+      cands.sort((a, b) => {
+        if (b.value !== a.value) return b.value - a.value;
+        if (a.cheb !== b.cheb) return a.cheb - b.cheb;
+        if (a.euclSq !== b.euclSq) return a.euclSq - b.euclSq;
+        return b.moveSeq - a.moveSeq;
+      });
+      const tgt = cands[0];
+      nextR = ar + Math.sign(tgt.r - ar);
+      nextC = ac + Math.sign(tgt.c - ac);
+
+      // Direct collision threat on the anomaly's next step
+      if (nextR >= 0 && nextR <= 7 && nextC >= 0 && nextC <= 7 && (nextR !== ar || nextC !== ac)) {
+        const victim = board[nextR][nextC];
+        if (victim && victim.color !== 'neutral' && !victim.invulnerable) {
+          const isRoyal = Boolean(PIECE_REGISTRY[victim.type]?.isRoyal);
+          const pen = isRoyal ? 2000 : Math.max(500, Math.round(getAiValue(victim.type) * 1.15));
+          delta += victim.color === 'w' ? -pen : pen;
+        }
+      }
+    }
+
+    // Penalize Kings & heavy pieces lingering close to the predator or castling toward its flank
+    for (let r = 0; r < 8; r++) {
+      const row = board[r];
+      for (let c = 0; c < 8; c++) {
+        const p = row[c];
+        if (!p || p.color === 'neutral' || p.invulnerable) continue;
+        const isRoyal = Boolean(PIECE_REGISTRY[p.type]?.isRoyal);
+        const distNow = Math.max(Math.abs(r - ar), Math.abs(c - ac));
+        const distNext = Math.max(Math.abs(r - nextR), Math.abs(c - nextC));
+        const minDist = Math.min(distNow, distNext);
+
+        if (isRoyal) {
+          let pen = 0;
+          if (minDist === 1) pen = 1400;
+          else if (minDist === 2) pen = 520;
+          // Castling / King sitting on same flank as anomaly in opening/middlegame
+          if (engine.fullmoveNumber <= 16 && Math.abs(c - ac) <= 1 && Math.abs(r - ar) <= 3) {
+            pen += 140;
+          }
+          if (pen > 0) delta += p.color === 'w' ? -pen : pen;
+        } else if (p.type === 'Q' || p.type === 'R') {
+          if (minDist === 1) {
+            const pen = p.type === 'Q' ? 580 : 420;
+            delta += p.color === 'w' ? -pen : pen;
+          } else if (engine.fullmoveNumber <= 10 && p.type === 'Q' && distNow <= 2) {
+            delta += p.color === 'w' ? -240 : 240;
+          }
+        }
+      }
+    }
+  } else if (st.type === 'anomaly_sight') {
+    // 2. Reactiva a la Línea de Visión: detect all observers aiming at (ar, ac)
+    let maxVal = -1;
+    const observers = [];
+    for (let r = 0; r < 8; r++) {
+      const row = board[r];
+      for (let c = 0; c < 8; c++) {
+        const p = row[c];
+        if (!p || p.color === 'neutral' || p.invulnerable) continue;
+        if (engine.isPieceAttackingSquare(r, c, ar, ac, board, engine.tileEffects)) {
+          const val = engine._getAnomalyClassicValue(p.type);
+          observers.push({ p, val });
+          if (val > maxVal) maxVal = val;
+        }
+      }
+    }
+
+    if (observers.length > 0) {
+      // Highest-value observers are immediate targets for SCP-096's jump
+      for (let i = 0; i < observers.length; i++) {
+        const obs = observers[i];
+        const isRoyal = Boolean(PIECE_REGISTRY[obs.p.type]?.isRoyal);
+        const basePen = isRoyal ? 2200 : Math.max(480, Math.round(getAiValue(obs.p.type) * 1.1));
+        const pen = obs.val === maxVal ? basePen : Math.round(basePen * 0.45);
+        delta += obs.p.color === 'w' ? -pen : pen;
+      }
+    }
+  } else if (st.type === 'anomaly_fracture') {
+    // 3. Entidad de Fisura: probabilistic 3x3 risk across all valid next anomaly squares
+    const emptyAdj = [];
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        if (dr === 0 && dc === 0) continue;
+        const nr = ar + dr;
+        const nc = ac + dc;
+        if (nr >= 0 && nr <= 7 && nc >= 0 && nc <= 7 && !board[nr][nc]) {
+          emptyAdj.push({ r: nr, c: nc });
+        }
+      }
+    }
+    let nextSquares;
+    if (emptyAdj.length === 0) {
+      nextSquares = [{ r: ar, c: ac }];
+    } else {
+      const nonPrev = emptyAdj.filter((sq) => sq.r !== st.prevR || sq.c !== st.prevC);
+      nextSquares = nonPrev.length > 0 ? nonPrev : emptyAdj;
+    }
+
+    const totalOutcomes = nextSquares.length;
+    for (let r = 0; r < 8; r++) {
+      const row = board[r];
+      for (let c = 0; c < 8; c++) {
+        const p = row[c];
+        if (!p || p.color === 'neutral' || p.invulnerable) continue;
+        const frac = Number(p.state?.fractureStacks) || 0;
+        const isRoyal = Boolean(PIECE_REGISTRY[p.type]?.isRoyal);
+
+        // Count how many next anomaly positions place this piece in its 3x3 aura
+        let hits = 0;
+        for (let k = 0; k < totalOutcomes; k++) {
+          const nr = nextSquares[k].r;
+          const nc = nextSquares[k].c;
+          if (Math.abs(r - nr) <= 1 && Math.abs(c - nc) <= 1 && (r !== nr || c !== nc)) {
+            hits++;
+          }
+        }
+        const risk = hits / totalOutcomes;
+
+        if (frac >= 1 && risk > 0) {
+          // Cracked piece in lethal fracture zone -> evacuate urgently!
+          const lethalPen = isRoyal
+            ? Math.round(2000 * risk)
+            : Math.round(Math.max(450, getAiValue(p.type) * 0.95) * risk);
+          delta += p.color === 'w' ? -lethalPen : lethalPen;
+        } else if (frac === 0 && risk > 0) {
+          if (isRoyal) {
+            delta += p.color === 'w' ? -Math.round(320 * risk) : Math.round(320 * risk);
+          } else if (p.type === 'Q' || p.type === 'R') {
+            delta += p.color === 'w' ? -Math.round(110 * risk) : Math.round(110 * risk);
+          } else if (p.type === 'P') {
+            // Healthy pawns can safely act as a physical buffer blocking the anomaly away from own King
+            const ownKing = p.color === 'w' ? wKing : bKing;
+            if (ownKing) {
+              const pawnToAnom = Math.max(Math.abs(r - ar), Math.abs(c - ac));
+              const kingToAnom = Math.max(Math.abs(ownKing.r - ar), Math.abs(ownKing.c - ac));
+              if (pawnToAnom === 1 && kingToAnom >= 2) {
+                delta += p.color === 'w' ? 25 : -25;
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  return delta;
 }
 
 /* ==========================================================================

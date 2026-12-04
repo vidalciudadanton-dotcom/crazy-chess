@@ -16,6 +16,7 @@ import {
   VARIANT_PROMOTIONS,
   createPieceInstance,
   getAbilityKillPoints,
+  getAnomalyScenarioById,
   getCapturePoints,
   getEnergyReward,
   getFingerReward,
@@ -314,12 +315,31 @@ export function parseFenToBoard(fen = INITIAL_FEN) {
 function clonePieceFast(p) {
   if (!p) return null;
   const st = p.state;
-  return {
+  const out = {
     id: p.id,
     type: p.type,
     color: p.color,
     hasMoved: p.hasMoved,
     state: st ? { ...st } : {},
+  };
+  if (p.invulnerable) out.invulnerable = true;
+  return out;
+}
+
+function cloneAnomalyStateFast(st) {
+  if (!st) return null;
+  return {
+    type: st.type,
+    pieceType: st.pieceType,
+    r: st.r,
+    c: st.c,
+    prevR: st.prevR ?? null,
+    prevC: st.prevC ?? null,
+    moveSeq: st.moveSeq || 0,
+    lastMoved: {
+      w: st.lastMoved?.w ? { ...st.lastMoved.w } : null,
+      b: st.lastMoved?.b ? { ...st.lastMoved.b } : null,
+    },
   };
 }
 
@@ -398,6 +418,7 @@ export function cloneStateFast(snap) {
     specialPiecesHaveShield: snap.specialPiecesHaveShield,
     alliedCapturesGrantPoints: snap.alliedCapturesGrantPoints,
     allowVariantPromotion: Boolean(snap.allowVariantPromotion),
+    anomalyState: cloneAnomalyStateFast(snap.anomalyState),
     status: snap.status,
     winner: snap.winner,
     statusReason: snap.statusReason,
@@ -431,6 +452,7 @@ export class ChessEngine {
       crazyPieces: Array.isArray(config.crazyPieces) ? [...config.crazyPieces] : [],
       whitePreset: config.whitePreset || 'classic',
       blackPreset: config.blackPreset || 'classic',
+      anomalyType: config.anomalyType || null,
       startingEnergy: Math.max(0, Math.min(20, Number(config.startingEnergy) || 0)),
       shieldBypassOnLastResort: config.shieldBypassOnLastResort !== false,
       specialPiecesHaveShield: config.specialPiecesHaveShield !== false,
@@ -464,15 +486,45 @@ export class ChessEngine {
     this.fallenPieces = []; // Global graveyard: { uid, type, originalColor, capturePoints, fromSoulVault }
     this.soulVault = { w: [], b: [] }; // Per-side defeated enemy souls for Necromancer summon
     this._fallenUidSeq = 1;
-    this.status = 'playing'; // 'playing' | 'checkmate' | 'stalemate' | 'draw' | 'resigned' | 'timeout'
+    this.status = 'playing'; // 'playing' | 'checkmate' | 'stalemate' | 'draw' | 'resigned' | 'timeout' | 'anomaly_kill'
     this.winner = null; // 'w' | 'b' | null
     this.statusReason = '';
     this.positionCounts = {};
+    this.anomalyState = null;
 
     this.snapshots = [];
     this.viewIndex = 0;
 
     this.loadFen(config.fen || INITIAL_FEN);
+
+    // In Party Anomaly mode without a custom FEN, spawn neutral invulnerable Anomaly on d4 or e5
+    if (!config.fen && this.config.mode === 'party_anomaly') {
+      const scenario = getAnomalyScenarioById(this.config.anomalyType || 'anomaly_weight');
+      const spawnPool = [
+        { r: 4, c: 3 }, // d4
+        { r: 3, c: 4 }, // e5
+      ];
+      const spawn = spawnPool[Math.random() < 0.5 ? 0 : 1];
+      const anomalyPiece = createPieceInstance(scenario.pieceType, 'neutral', {
+        hasMoved: true,
+        state: { invulnerable: true, anomalyId: scenario.id },
+      });
+      anomalyPiece.invulnerable = true;
+      this.board[spawn.r][spawn.c] = anomalyPiece;
+      this.anomalyState = {
+        type: scenario.id,
+        pieceType: scenario.pieceType,
+        r: spawn.r,
+        c: spawn.c,
+        prevR: null,
+        prevC: null,
+        moveSeq: 0,
+        lastMoved: { w: null, b: null },
+      };
+      this.positionCounts = { [this.getPositionKey()]: 1 };
+      this.snapshots = [this.createSnapshot(null)];
+      this.viewIndex = 0;
+    }
 
     // In Party Presets mode without a custom FEN, build board from selected team presets
     if (!config.fen && this.config.mode === 'party_presets') {
@@ -688,6 +740,7 @@ export class ChessEngine {
       specialPiecesHaveShield: this.specialPiecesHaveShield,
       alliedCapturesGrantPoints: this.alliedCapturesGrantPoints,
       allowVariantPromotion: Boolean(this.allowVariantPromotion),
+      anomalyState: cloneAnomalyStateFast(this.anomalyState),
       status: this.status,
       winner: this.winner,
       statusReason: this.statusReason,
@@ -739,6 +792,7 @@ export class ChessEngine {
     if (typeof snap.allowVariantPromotion === 'boolean') {
       this.allowVariantPromotion = snap.allowVariantPromotion;
     }
+    this.anomalyState = cloneAnomalyStateFast(snap.anomalyState);
     this.status = snap.status || 'playing';
     this.winner = snap.winner || null;
     this.statusReason = snap.statusReason || '';
@@ -1027,17 +1081,24 @@ export class ChessEngine {
                 : p.type === 'V'
                   ? Number(st.authority) || 0
                   : -1;
-        if (hp > 0 || pts >= 0) {
-          extras.push(`${r}${c}:${hp}:${pts >= 0 ? pts : ''}`);
+        const frac = Number(st.fractureStacks) || 0;
+        if (hp > 0 || pts >= 0 || frac > 0) {
+          extras.push(`${r}${c}:${hp}:${pts >= 0 ? pts : ''}:${frac > 0 ? 'f' + frac : ''}`);
         }
       }
+    }
+    if (this.anomalyState) {
+      extras.push(`AN:${this.anomalyState.type}:${this.anomalyState.r}${this.anomalyState.c}`);
     }
     return extras.length > 0 ? `${baseKey} | ${extras.join(',')}` : baseKey;
   }
 
   toPgn(meta = {}) {
     const result =
-      this.status === 'checkmate' || this.status === 'resigned' || this.status === 'timeout'
+      this.status === 'checkmate' ||
+      this.status === 'resigned' ||
+      this.status === 'timeout' ||
+      this.status === 'anomaly_kill'
         ? this.winner === 'w'
           ? '1-0'
           : '0-1'
@@ -2420,7 +2481,7 @@ export class ChessEngine {
    */
   isPieceAttackingSquare(r, c, targetR, targetC, board = this.board, tileEffects = this.tileEffects) {
     const piece = board[r]?.[c];
-    if (!piece || (r === targetR && c === targetC)) return false;
+    if (!piece || piece.color === 'neutral' || piece.invulnerable || (r === targetR && c === targetC)) return false;
 
     const dr = targetR - r;
     const dc = targetC - c;
@@ -2588,7 +2649,7 @@ export class ChessEngine {
 
   _getPseudoMoves(r, c, board = this.board) {
     const piece = board[r][c];
-    if (!piece) return [];
+    if (!piece || piece.color === 'neutral' || piece.invulnerable) return [];
 
     const moves = [];
     const { color, type } = piece;
@@ -2599,7 +2660,7 @@ export class ChessEngine {
       const target = board[tr][tc];
       if (!target) {
         moves.push({ fromR: r, fromC: c, toR: tr, toC: tc, capture: false, ...extra });
-      } else if (target.color === enemy) {
+      } else if (target.color === enemy && !target.invulnerable) {
         moves.push({ fromR: r, fromC: c, toR: tr, toC: tc, capture: true, ...extra });
       }
     };
@@ -2614,7 +2675,7 @@ export class ChessEngine {
           if (!target) {
             moves.push({ fromR: r, fromC: c, toR: nr, toC: nc, capture: false });
           } else {
-            if (target.color === enemy) {
+            if (target.color === enemy && !target.invulnerable) {
               moves.push({ fromR: r, fromC: c, toR: nr, toC: nc, capture: true });
             }
             break;
@@ -3408,6 +3469,20 @@ export class ChessEngine {
     this._runTurnHooks('onTurnEnd', moverColor);
     const fireKills = this._processTurnEndEffects(moverColor);
 
+    // Party Anomaly: act after each legal move
+    let anomalyEvent = null;
+    if (this.anomalyState && this.status === 'playing') {
+      const movedType = chosen.isCastle ? 'K' : (landedPiece?.type || movingPiece.type);
+      anomalyEvent = this._runAnomalyTurn(
+        moverColor,
+        movedType,
+        landedPiece?.id || null,
+        toR,
+        toC,
+        options
+      );
+    }
+
     // Switch turn
     this.turn = oppositeColor(moverColor);
 
@@ -3419,9 +3494,11 @@ export class ChessEngine {
     const posKey = this.getPositionKey();
     this.positionCounts[posKey] = (this.positionCounts[posKey] || 0) + 1;
 
-    // Check game-end conditions
-    const inCheck = this.isKingInCheck(this.turn);
-    this._updateGameEndStatus();
+    // Check game-end conditions (preserve anomaly_kill if Anomaly already killed a King)
+    const inCheck = this.status === 'playing' ? this.isKingInCheck(this.turn) : false;
+    if (this.status === 'playing') {
+      this._updateGameEndStatus();
+    }
 
     if (this.status === 'checkmate') {
       san += '#';
@@ -3441,6 +3518,7 @@ export class ChessEngine {
       isCastle: chosen.isCastle || null,
       promotion: chosen.promotion || null,
       inCheck,
+      anomalyEvent,
     };
 
     // Push full JSON snapshot
@@ -3454,10 +3532,271 @@ export class ChessEngine {
       resourceGains,
       fireKills,
       shrineEvents,
+      anomalyEvent,
       status: this.status,
       winner: this.winner,
       statusReason: this.statusReason,
     };
+  }
+
+  /* ========================================================================
+     Party Anomaly Mode: 3 SCP-Inspired Neutral Invulnerable Entities
+     ======================================================================== */
+
+  _getAnomalyClassicValue(type) {
+    switch (type) {
+      case 'P':
+        return 1;
+      case 'N':
+      case 'B':
+        return 3;
+      case 'R':
+        return 5;
+      case 'Q':
+        return 9;
+      case 'K':
+      case 'SK':
+        return 100;
+      default:
+        return PIECE_REGISTRY[type]?.value || 1;
+    }
+  }
+
+  _killPieceByAnomaly(r, c, scenario) {
+    const victim = this.board[r]?.[c];
+    if (!victim || victim.color === 'neutral' || victim.invulnerable) return null;
+    this.board[r][c] = null;
+    const isKing = Boolean(PIECE_REGISTRY[victim.type]?.isRoyal);
+    if (isKing && this.status === 'playing') {
+      const winnerColor = oppositeColor(victim.color);
+      this.status = 'anomaly_kill';
+      this.winner = winnerColor;
+      const deadSide = victim.color === 'w' ? 'Blanco' : 'Negro';
+      const winSide = winnerColor === 'w' ? 'Blancas' : 'Negras';
+      this.statusReason = `${scenario.name} eliminó al Rey ${deadSide}. ¡Victoria instantánea para ${winSide}!`;
+    }
+    return {
+      r,
+      c,
+      type: victim.type,
+      color: victim.color,
+      isKing,
+      square: coordsToSquare(r, c),
+    };
+  }
+
+  _runAnomalyTurn(moverColor, movedType, movedPieceId, toR, toC, options = {}) {
+    const st = this.anomalyState;
+    if (!st) return null;
+
+    // Locate the anomaly piece on board (self-heal coordinates if needed)
+    let anomalyPiece = this.board[st.r]?.[st.c];
+    if (!anomalyPiece || !anomalyPiece.invulnerable) {
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const p = this.board[r][c];
+          if (p && p.color === 'neutral' && p.invulnerable) {
+            anomalyPiece = p;
+            st.r = r;
+            st.c = c;
+            break;
+          }
+        }
+      }
+    }
+    if (!anomalyPiece) return null;
+
+    const scenario = getAnomalyScenarioById(st.type);
+    const deterministic = Boolean(options.deterministic || options.fastSearch);
+    const event = {
+      type: st.type,
+      name: scenario.name,
+      steps: [],
+      kills: [],
+      fractured: [],
+    };
+
+    // Always track last moved piece per side
+    st.moveSeq = (st.moveSeq || 0) + 1;
+    st.lastMoved[moverColor] = {
+      pieceId: movedPieceId,
+      type: movedType,
+      value: this._getAnomalyClassicValue(movedType),
+      r: toR,
+      c: toC,
+      moveSeq: st.moveSeq,
+    };
+
+    if (st.type === 'anomaly_weight') {
+      // 1. Rastreadora de Valor (Sensible al Peso)
+      const candidates = [];
+      for (const side of ['w', 'b']) {
+        const rec = st.lastMoved[side];
+        if (!rec) continue;
+        let found = rec.pieceId ? this._findPieceById(rec.pieceId, this.board) : null;
+        if (!found) {
+          const atSq = this.board[rec.r]?.[rec.c];
+          if (atSq && atSq.color === side) {
+            found = { piece: atSq, r: rec.r, c: rec.c };
+          }
+        }
+        if (found) {
+          const cheb = Math.max(Math.abs(found.r - st.r), Math.abs(found.c - st.c));
+          const euclSq = (found.r - st.r) ** 2 + (found.c - st.c) ** 2;
+          candidates.push({
+            side,
+            r: found.r,
+            c: found.c,
+            value: this._getAnomalyClassicValue(found.piece.type),
+            cheb,
+            euclSq,
+            moveSeq: rec.moveSeq || 0,
+          });
+        }
+      }
+
+      if (candidates.length > 0) {
+        candidates.sort((a, b) => {
+          if (b.value !== a.value) return b.value - a.value;
+          if (a.cheb !== b.cheb) return a.cheb - b.cheb;
+          if (a.euclSq !== b.euclSq) return a.euclSq - b.euclSq;
+          return b.moveSeq - a.moveSeq;
+        });
+
+        const target = candidates[0];
+        const dr = Math.sign(target.r - st.r);
+        const dc = Math.sign(target.c - st.c);
+        const nr = st.r + dr;
+        const nc = st.c + dc;
+
+        if ((dr !== 0 || dc !== 0) && inBounds(nr, nc)) {
+          const fromR = st.r;
+          const fromC = st.c;
+          const kill = this._killPieceByAnomaly(nr, nc, scenario);
+          if (kill) event.kills.push(kill);
+
+          this.board[fromR][fromC] = null;
+          this.board[nr][nc] = anomalyPiece;
+          st.prevR = fromR;
+          st.prevC = fromC;
+          st.r = nr;
+          st.c = nc;
+          event.steps.push({ fromR, fromC, toR: nr, toC: nc, kill });
+        }
+      }
+    } else if (st.type === 'anomaly_sight') {
+      // 2. Reactiva a la Línea de Visión (hasta 3 saltos encadenados)
+      for (let chain = 0; chain < 3; chain++) {
+        const observers = [];
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            const p = this.board[r][c];
+            if (!p || p.color === 'neutral' || p.invulnerable) continue;
+            if (this.isPieceAttackingSquare(r, c, st.r, st.c, this.board, this.tileEffects)) {
+              observers.push({
+                r,
+                c,
+                piece: p,
+                value: this._getAnomalyClassicValue(p.type),
+              });
+            }
+          }
+        }
+        if (observers.length === 0) break;
+
+        let maxVal = -1;
+        for (const obs of observers) {
+          if (obs.value > maxVal) maxVal = obs.value;
+        }
+        const top = observers.filter((o) => o.value === maxVal);
+        const pick =
+          deterministic || top.length === 1
+            ? top[0]
+            : top[Math.floor(Math.random() * top.length)];
+
+        const fromR = st.r;
+        const fromC = st.c;
+        const kill = this._killPieceByAnomaly(pick.r, pick.c, scenario);
+        if (kill) event.kills.push(kill);
+
+        this.board[fromR][fromC] = null;
+        this.board[pick.r][pick.c] = anomalyPiece;
+        st.prevR = fromR;
+        st.prevC = fromC;
+        st.r = pick.r;
+        st.c = pick.c;
+        event.steps.push({ fromR, fromC, toR: pick.r, toC: pick.c, kill });
+
+        if (this.status !== 'playing') break;
+      }
+    } else if (st.type === 'anomaly_fracture') {
+      // 3. Entidad de Fisura (Errática + aura 3x3 de fractura)
+      const emptyAdj = [];
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          if (dr === 0 && dc === 0) continue;
+          const nr = st.r + dr;
+          const nc = st.c + dc;
+          if (inBounds(nr, nc) && !this.board[nr][nc]) {
+            emptyAdj.push({ r: nr, c: nc });
+          }
+        }
+      }
+
+      if (emptyAdj.length > 0) {
+        const nonPrev = emptyAdj.filter(
+          (sq) => sq.r !== st.prevR || sq.c !== st.prevC
+        );
+        const pool = nonPrev.length > 0 ? nonPrev : emptyAdj;
+        const dest =
+          deterministic || pool.length === 1
+            ? pool[0]
+            : pool[Math.floor(Math.random() * pool.length)];
+
+        const fromR = st.r;
+        const fromC = st.c;
+        this.board[fromR][fromC] = null;
+        this.board[dest.r][dest.c] = anomalyPiece;
+        st.prevR = fromR;
+        st.prevC = fromC;
+        st.r = dest.r;
+        st.c = dest.c;
+        event.steps.push({ fromR, fromC, toR: dest.r, toC: dest.c, kill: null });
+      }
+
+      // Apply +1 fractureStacks to all pieces in 3x3 ring around (st.r, st.c)
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          if (dr === 0 && dc === 0) continue;
+          const nr = st.r + dr;
+          const nc = st.c + dc;
+          if (!inBounds(nr, nc)) continue;
+          const victim = this.board[nr][nc];
+          if (!victim || victim.color === 'neutral' || victim.invulnerable) continue;
+          if (!victim.state) victim.state = {};
+          const nextStacks = (Number(victim.state.fractureStacks) || 0) + 1;
+          victim.state.fractureStacks = nextStacks;
+          if (nextStacks >= 2) {
+            const kill = this._killPieceByAnomaly(nr, nc, scenario);
+            if (kill) event.kills.push(kill);
+          } else {
+            event.fractured.push({
+              r: nr,
+              c: nc,
+              type: victim.type,
+              color: victim.color,
+              stacks: nextStacks,
+              square: coordsToSquare(nr, nc),
+            });
+          }
+        }
+      }
+    }
+
+    if (event.steps.length === 0 && event.kills.length === 0 && event.fractured.length === 0) {
+      return null;
+    }
+    return event;
   }
 
   /**

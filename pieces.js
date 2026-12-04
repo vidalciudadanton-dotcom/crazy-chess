@@ -73,6 +73,49 @@ export const CRAZY_PIECES = [
   },
 ];
 
+/**
+ * 3 SCP / Horror Comic-style Anomaly Scenarios for Modo Fiesta -> Modo Anomalía.
+ */
+export const ANOMALY_SCENARIOS = [
+  {
+    id: 'anomaly_weight',
+    pieceType: 'AW',
+    code: 'SCP-939',
+    name: 'Rastreadora de Valor',
+    subtitle: 'Sensible al Peso',
+    shortDesc:
+      'Compara el valor de la última pieza movida por cada bando y avanza 1 casilla hacia la más valiosa, devorando cualquier pieza en su camino.',
+    rules:
+      'Tras cada jugada, compara la última pieza movida por Blancas y por Negras (Peón=1, Caballo/Alfil=3, Torre=5, Dama=9, Rey=100; enroque=Rey). Avanza 1 casilla (en 8 direcciones) hacia la más valiosa (desempate por cercanía o última movida) y elimina cualquier pieza —incluidos Reyes— en la casilla destino.',
+  },
+  {
+    id: 'anomaly_sight',
+    pieceType: 'AS',
+    code: 'SCP-096',
+    name: 'Reactiva a la Línea de Visión',
+    subtitle: 'No la Mires',
+    shortDesc:
+      'Permanece inmóvil hasta que una pieza la apunta; entonces salta al instante sobre la observadora más valiosa y encadena hasta 3 capturas.',
+    rules:
+      'Inmóvil mientras nadie apunte a su casilla. Al final de cada jugada, detecta todas las piezas con ataque o línea de visión directa hacia ella (Peones en diagonal, Caballos en L, Reyes adyacentes y deslizantes sin bloqueo). Salta instantáneamente sobre la observadora de mayor valor y la elimina, encadenando hasta 3 capturas seguidas si vuelve a ser vista.',
+  },
+  {
+    id: 'anomaly_fracture',
+    pieceType: 'AF',
+    code: 'SCP-049',
+    name: 'Entidad de Fisura',
+    subtitle: 'Errática',
+    shortDesc:
+      'Se desplaza al azar a una casilla vacía adyacente y agrieta todas las piezas en su 3×3; la segunda fisura quiebra y destruye la pieza.',
+    rules:
+      'Tras cada jugada, salta al azar a 1 casilla vacía adyacente (evitando volver a su casilla anterior si tiene otra salida). Al detenerse, aplica 1 marca de Fisura a todas las piezas en su 3×3 adyacente. Si una pieza ya tenía 1 marca, se quiebra y queda eliminada del tablero (incluidos Reyes).',
+  },
+];
+
+export function getAnomalyScenarioById(id) {
+  return ANOMALY_SCENARIOS.find((s) => s.id === id || s.pieceType === id) || ANOMALY_SCENARIOS[0];
+}
+
 export const CLASSIC_PROMOTIONS = ['Q', 'R', 'B', 'N'];
 export const VARIANT_PROMOTIONS = ['Q', 'R', 'B', 'N', 'EM', 'CH', 'DB', 'JG'];
 
@@ -799,6 +842,134 @@ export const PIECE_REGISTRY = {
     svgBody:
       '<path d="M22.5 11.5V6M20 8h5" fill="none"/><path d="M13 13l-5-2 3 4.5M32 13l5-2-3 4.5" fill="none"/><path d="M22.5 25s4.5-7.2 3-10.2c0 0-1-2.5-3-2.5s-3 2.5-3 2.5c-1.5 3 3 10.2 3 10.2"/><path d="M11 37.5c5.8 3.2 17.2 3.2 23 0v-7.5s9-4.5 6-10.5c-4-6.5-13.5-3.5-16 4V27v-3.5c-3.5-7.5-13-10.5-16-4-3 6 5 10 5 10v8z"/><path d="M11 30.5c5.8-2.8 17.2-2.8 23 0M10 34.5c6.5-2.8 18.5-2.8 25 0" fill="none"/>',
   },
+  AW: {
+    type: 'AW',
+    category: 'anomaly',
+    id: 'anomaly_weight',
+    name: 'Rastreadora de Valor',
+    value: 0,
+    capturePoints: 0,
+    aiValue: 0,
+    sanCode: 'AN',
+    valueLabel: 'Neutral · Invulnerable',
+    isRoyal: false,
+    isCustom: true,
+    isAnomaly: true,
+    invulnerable: true,
+    hasShield: false,
+    abilities: [],
+    fenChar: 'a',
+    movementSummary: 'Sensible al Peso · 1 casilla hacia la pieza más valiosa movida',
+    description:
+      'Entidad neutral e invulnerable (bloquea casilla, líneas y enroques). Tras cada jugada compara el valor clásico de la última pieza movida por Blancas y por Negras (P=1, C/A=3, T=5, D=9, R=100) y avanza 1 casilla hacia la más valiosa, devorando cualquier pieza —incluidos Reyes— en la casilla destino.',
+    hooks: { onBeforeCaptured: null, onKill: null, onTurnStart: null, onTurnEnd: null },
+    comicSvg: `
+      <!-- Dorsal black spines -->
+      <path d="M62 28 L76 12 L71 33 L88 22 L79 44 L95 39 L83 58" fill="#18181b" stroke="#111" stroke-width="3.2" stroke-linejoin="round"/>
+      <!-- Muscular neck & shoulders emerging from bottom-right -->
+      <path d="M44 104 C48 80 56 60 72 44 C84 34 96 42 102 64 L102 104 Z" fill="#991b1b" stroke="#111" stroke-width="3.6" stroke-linejoin="round"/>
+      <!-- Cel-shaded neck highlight -->
+      <path d="M55 102 C58 84 65 67 77 54 C82 50 86 55 86 68 L84 102 Z" fill="#dc2626"/>
+      <!-- Lower jaw (gaping wide) -->
+      <path d="M56 76 L20 82 L14 72 L48 62 Z" fill="#7f1d1d" stroke="#111" stroke-width="3.4" stroke-linejoin="round"/>
+      <!-- Inside throat / dark crimson mouth cavity -->
+      <path d="M18 68 C26 52 46 48 64 56 L58 76 L20 78 Z" fill="#2a0709" stroke="#111" stroke-width="3"/>
+      <!-- Upper reptilian snout & skull (eyeless crimson predator) -->
+      <path d="M10 46 C18 28 42 18 66 24 C80 28 86 42 80 56 L58 58 L20 56 C12 56 8 51 10 46 Z" fill="#dc2626" stroke="#111" stroke-width="3.6" stroke-linejoin="round"/>
+      <!-- Flat cel-shade shadow under skull ridge -->
+      <path d="M16 48 C30 42 52 42 74 48 L66 56 L18 54 Z" fill="#991b1b"/>
+      <!-- Snout nostrils & brow creases -->
+      <path d="M22 39 L28 36 M36 33 L46 31 M52 34 L63 36" fill="none" stroke="#111" stroke-width="2.6" stroke-linecap="round"/>
+      <!-- Upper razor fangs -->
+      <path d="M16 55 L20 67 L25 56 L30 68 L35 56 L41 66 L46 57 L52 64 L56 57" fill="#f8fafc" stroke="#111" stroke-width="2.2" stroke-linejoin="round"/>
+      <!-- Lower razor fangs -->
+      <path d="M21 75 L25 65 L30 75 L35 66 L40 74 L46 67 L51 74" fill="#f8fafc" stroke="#111" stroke-width="2.2" stroke-linejoin="round"/>
+      <!-- Saliva / crimson tongue glint -->
+      <path d="M32 70 C40 66 48 66 56 71" fill="none" stroke="#ef4444" stroke-width="3" stroke-linecap="round"/>
+    `,
+  },
+  AS: {
+    type: 'AS',
+    category: 'anomaly',
+    id: 'anomaly_sight',
+    name: 'Reactiva a la Línea de Visión',
+    value: 0,
+    capturePoints: 0,
+    aiValue: 0,
+    sanCode: 'AN',
+    valueLabel: 'Neutral · Invulnerable',
+    isRoyal: false,
+    isCustom: true,
+    isAnomaly: true,
+    invulnerable: true,
+    hasShield: false,
+    abilities: [],
+    fenChar: 'x',
+    movementSummary: 'Línea de Visión · Salta y devora observadoras (hasta 3 en cadena)',
+    description:
+      'Entidad neutral e invulnerable (bloquea casilla, líneas y enroques). Inmóvil mientras ninguna pieza la apunte. Si una o más piezas tienen ataque o línea de visión directa sobre su casilla al final de la jugada, salta instantáneamente sobre la observadora de mayor valor y la elimina, encadenando hasta 3 capturas seguidas.',
+    hooks: { onBeforeCaptured: null, onKill: null, onTurnStart: null, onTurnEnd: null },
+    comicSvg: `
+      <!-- Emaciated pale torso & bony shoulders emerging from bottom -->
+      <path d="M22 104 C24 82 32 72 50 72 C68 72 76 82 78 104 Z" fill="#a1a1aa" stroke="#111" stroke-width="3.4" stroke-linejoin="round"/>
+      <path d="M38 74 L42 102 M62 74 L58 102 M44 82 L56 82 M45 90 L55 90" fill="none" stroke="#52525b" stroke-width="2.2" stroke-linecap="round"/>
+      <!-- Gaunt pale elongated head -->
+      <path d="M32 42 C30 22 38 12 50 12 C62 12 70 22 68 42 C68 62 60 80 50 82 C40 80 32 62 32 42 Z" fill="#e4e4e7" stroke="#111" stroke-width="3.6" stroke-linejoin="round"/>
+      <!-- Cel-shade cheek hollows -->
+      <path d="M34 44 C36 58 40 70 46 76 C38 72 34 58 34 44 Z" fill="#a1a1aa"/>
+      <path d="M66 44 C64 58 60 70 54 76 C62 72 66 58 66 44 Z" fill="#a1a1aa"/>
+      <!-- Empty pupil-less white eyes with dark sunken rims -->
+      <ellipse cx="42" cy="36" rx="5.2" ry="4.4" fill="#ffffff" stroke="#111" stroke-width="2.6"/>
+      <ellipse cx="58" cy="36" rx="5.2" ry="4.4" fill="#ffffff" stroke="#111" stroke-width="2.6"/>
+      <!-- Distended screaming vertical mouth -->
+      <path d="M40 50 C43 46 57 46 60 50 C62 62 58 76 50 77 C42 76 38 62 40 50 Z" fill="#18181b" stroke="#111" stroke-width="3"/>
+      <path d="M43 51 L57 51 M44 72 L56 72" stroke="#d4d4d8" stroke-width="2.4" stroke-linecap="round"/>
+      <!-- Long gaunt arms & claws clutching both sides of the head -->
+      <path d="M12 104 L16 58 L26 28 L34 26 L28 46 L34 40 L30 56 L24 104 Z" fill="#d4d4d8" stroke="#111" stroke-width="3.4" stroke-linejoin="round"/>
+      <path d="M88 104 L84 58 L74 28 L66 26 L72 46 L66 40 L70 56 L76 104 Z" fill="#d4d4d8" stroke="#111" stroke-width="3.4" stroke-linejoin="round"/>
+      <!-- Sharp claw tips gripping temples -->
+      <path d="M26 28 L33 22 M30 34 L36 30 M74 28 L67 22 M70 34 L64 30" stroke="#111" stroke-width="2.8" stroke-linecap="round"/>
+    `,
+  },
+  AF: {
+    type: 'AF',
+    category: 'anomaly',
+    id: 'anomaly_fracture',
+    name: 'Entidad de Fisura',
+    value: 0,
+    capturePoints: 0,
+    aiValue: 0,
+    sanCode: 'AN',
+    valueLabel: 'Neutral · Invulnerable',
+    isRoyal: false,
+    isCustom: true,
+    isAnomaly: true,
+    invulnerable: true,
+    hasShield: false,
+    abilities: [],
+    fenChar: 'f',
+    movementSummary: 'Errática · Salto aleatorio + Fisura 3×3 (2 marcas destruyen)',
+    description:
+      'Entidad neutral e invulnerable (bloquea casilla, líneas y enroques). Tras cada jugada salta al azar a 1 casilla vacía adyacente (sin volver a su casilla anterior si tiene salida) y aplica 1 marca de Fisura a todas las piezas en su 3×3. Si una pieza ya tenía 1 marca, se quiebra y muere (incluidos Reyes).',
+    hooks: { onBeforeCaptured: null, onKill: null, onTurnStart: null, onTurnEnd: null },
+    comicSvg: `
+      <!-- Dark tattered skeletal cloak & high collar emerging from bottom -->
+      <path d="M12 104 C14 74 26 56 50 54 C74 56 86 74 88 104 Z" fill="#18181b" stroke="#111" stroke-width="3.6" stroke-linejoin="round"/>
+      <path d="M26 104 L34 66 L50 76 L66 66 L74 104 Z" fill="#27272a" stroke="#111" stroke-width="2.8"/>
+      <!-- Pointed dark hood silhouette -->
+      <path d="M24 58 C22 30 34 10 52 10 C70 10 80 28 76 58 L64 68 L36 68 Z" fill="#18181b" stroke="#111" stroke-width="3.6" stroke-linejoin="round"/>
+      <!-- Pale bone elongated plague-beak mask -->
+      <path d="M35 32 C38 22 58 20 66 30 C70 38 66 50 56 56 L22 72 C17 74 15 69 20 64 L36 48 C34 42 33 36 35 32 Z" fill="#e5e7eb" stroke="#111" stroke-width="3.5" stroke-linejoin="round"/>
+      <!-- Cel-shade grey bevel on lower beak -->
+      <path d="M20 69 L56 54 L63 44 C64 52 58 58 48 62 L22 72 Z" fill="#9ca3af"/>
+      <!-- Deep hollow black eye sockets -->
+      <ellipse cx="45" cy="37" rx="5.5" ry="6.2" fill="#09090b" stroke="#111" stroke-width="2.4"/>
+      <ellipse cx="60" cy="36" rx="4.4" ry="5.5" fill="#09090b" stroke="#111" stroke-width="2.4"/>
+      <!-- Eerie fracture cracks across mask & collar -->
+      <path d="M44 24 L48 31 M58 46 L64 52 L60 58 M34 52 L28 58" fill="none" stroke="#111" stroke-width="2.2" stroke-linecap="round"/>
+      <path d="M46 76 L50 90 L44 98 M56 80 L62 92" fill="none" stroke="#a855f7" stroke-width="2.2" stroke-linecap="round" opacity="0.85"/>
+    `,
+  },
 };
 
 export function getPieceDefinition(type) {
@@ -881,6 +1052,23 @@ function getStyleColors(color, styleId) {
   };
 }
 
+export function createAnomalySvgElement(anomalyIdOrType) {
+  const key =
+    anomalyIdOrType === 'anomaly_weight' || anomalyIdOrType === 'AW'
+      ? 'AW'
+      : anomalyIdOrType === 'anomaly_sight' || anomalyIdOrType === 'AS'
+        ? 'AS'
+        : 'AF';
+  const def = PIECE_REGISTRY[key];
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 100 100');
+  svg.setAttribute('preserveAspectRatio', 'xMidYMax slice');
+  svg.setAttribute('class', `piece-svg anomaly-svg is-anomaly-${def.id}`);
+  svg.setAttribute('aria-hidden', 'true');
+  svg.innerHTML = def.comicSvg || '';
+  return svg;
+}
+
 /**
  * Creates an SVG DOM element for either a piece instance ({ type, color })
  * or a shorthand code ('wK', 'bP').
@@ -893,6 +1081,10 @@ export function createPieceSvgElement(pieceOrCode, styleId = 'neo') {
   const renderColor = isZombie ? pieceOrCode.state.originalColor || rawColor : rawColor;
   const type = (typeof pieceOrCode === 'string' ? pieceOrCode[1] : pieceOrCode?.type)?.toUpperCase();
   const def = PIECE_REGISTRY[type] || PIECE_REGISTRY.P;
+
+  if (def.isAnomaly) {
+    return createAnomalySvgElement(type);
+  }
   const palette = getStyleColors(renderColor, styleId);
 
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');

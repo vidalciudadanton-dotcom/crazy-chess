@@ -4550,3 +4550,212 @@ dialog.cc-dialog::backdrop {
     min-height: 44px;
   }
 }
+
+/* ==========================================================================
+   Modo Anomalía (SCP Comic Entities, Fracture Overlay & Scenario Selector)
+   ========================================================================== */
+
+.is-anomaly-submode {
+  border-color: rgba(239, 68, 68, 0.42);
+  background: linear-gradient(155deg, rgba(127, 29, 29, 0.22), rgba(24, 24, 27, 0.94));
+}
+
+.is-anomaly-submode:hover {
+  border-color: rgba(248, 113, 113, 0.8);
+  box-shadow: 0 12px 30px rgba(220, 38, 38, 0.22);
+}
+
+.mode-pill-anomaly {
+  background: rgba(220, 38, 38, 0.24);
+  color: #fca5a5;
+  border: 1px solid rgba(248, 113, 113, 0.45);
+}
+
+.anomaly-kicker {
+  color: #fca5a5 !important;
+}
+
+.anomaly-scenarios-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.anomaly-scenario-card {
+  text-align: left;
+  background: rgba(24, 24, 27, 0.92);
+  border: 2px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.anomaly-scenario-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(248, 113, 113, 0.65);
+}
+
+.anomaly-scenario-card.is-selected {
+  border-color: var(--anom-accent, #ef4444);
+  background: linear-gradient(180deg, rgba(127, 29, 29, 0.26), rgba(24, 24, 27, 0.96));
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.25), 0 10px 26px rgba(0, 0, 0, 0.45);
+}
+
+.anomaly-scenario-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.anomaly-scenario-preview {
+  width: 64px;
+  height: 64px;
+  flex: 0 0 64px;
+  border-radius: var(--radius-sm);
+  background: radial-gradient(circle at 50% 65%, rgba(255, 255, 255, 0.12), rgba(9, 9, 11, 0.9));
+  border: 2px solid rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.anomaly-scenario-preview svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.anomaly-scenario-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.anomaly-scenario-code {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--anom-accent, #fca5a5);
+}
+
+.anomaly-scenario-name {
+  font-size: 1rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.anomaly-scenario-sub {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.anomaly-scenario-summary {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.42;
+  color: var(--text-secondary);
+}
+
+/* On-board cropped comic creature inside square */
+.board-square.has-anomaly {
+  overflow: hidden;
+  box-shadow: inset 0 0 0 2px rgba(239, 68, 68, 0.65), inset 0 0 14px rgba(127, 29, 29, 0.55);
+  cursor: pointer;
+}
+
+.board-square.has-anomaly .piece-svg.anomaly-svg {
+  width: 100%;
+  height: 100%;
+  transform: translateY(4%) scale(1.06);
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.72));
+  pointer-events: none;
+}
+
+/* Fracture Anomaly crack overlay & 1/2 badge */
+.board-square.has-fracture {
+  box-shadow: inset 0 0 0 2px rgba(168, 85, 247, 0.85), inset 0 0 12px rgba(147, 51, 234, 0.45);
+}
+
+.fracture-crack-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  opacity: 0.92;
+  filter: drop-shadow(0 0 4px rgba(192, 132, 252, 0.9));
+}
+
+.fracture-crack-overlay svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.fracture-badge {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  z-index: 6;
+  padding: 1px 4px;
+  border-radius: 5px;
+  background: rgba(88, 28, 135, 0.94);
+  border: 1px solid #d8b4fe;
+  color: #f3e8ff;
+  font-size: 0.62rem;
+  font-weight: 900;
+  line-height: 1.1;
+  pointer-events: none;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+}
+
+/* Dark shake & pulse FX when an Anomaly moves, fractures, or kills */
+@keyframes cc-anomaly-shake {
+  0%, 100% { transform: translate3d(0, 0, 0); filter: brightness(1); }
+  25% { transform: translate3d(-3px, 2px, 0); filter: brightness(0.84) contrast(1.12); }
+  50% { transform: translate3d(3px, -2px, 0); filter: brightness(0.9); }
+  75% { transform: translate3d(-2px, -1px, 0); filter: brightness(0.95); }
+}
+
+@keyframes cc-anomaly-shake-hard {
+  0%, 100% { transform: translate3d(0, 0, 0); filter: brightness(1); }
+  18% { transform: translate3d(-6px, 3px, 0); filter: brightness(0.72) contrast(1.22); }
+  36% { transform: translate3d(6px, -4px, 0); filter: brightness(0.82) saturate(1.25); }
+  54% { transform: translate3d(-4px, -2px, 0); filter: brightness(0.88); }
+  72% { transform: translate3d(3px, 2px, 0); filter: brightness(0.94); }
+}
+
+@keyframes cc-fx-anomaly-dark {
+  0% { opacity: 0.92; transform: scale(0.78); }
+  55% { opacity: 0.72; transform: scale(1.06); }
+  100% { opacity: 0; transform: scale(1.18); }
+}
+
+.is-anomaly-shake {
+  animation: cc-anomaly-shake 260ms ease-out;
+}
+
+.is-anomaly-shake-hard {
+  animation: cc-anomaly-shake-hard 400ms ease-out;
+}
+
+.ability-fx.fx-anomaly-dark {
+  background: radial-gradient(circle, rgba(15, 23, 42, 0.92) 0%, rgba(185, 28, 28, 0.72) 55%, transparent 82%);
+  box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.95);
+  animation: cc-fx-anomaly-dark 520ms ease-out forwards;
+}
+
+@media (max-width: 768px) {
+  .anomaly-scenarios-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+}
