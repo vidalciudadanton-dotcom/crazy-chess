@@ -4039,21 +4039,40 @@ dialog.cc-dialog::backdrop {
     padding: 6px 6px;
   }
 
-  /* Necromancer Soul Vault: horizontal touch scroll */
-  .necro-vault-grid {
+  /* Necromancer Soul Vault: horizontal touch scroll without blocking taps */
+  .necro-vault-tray {
     display: flex;
     flex-wrap: nowrap;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
+    touch-action: pan-x;
     gap: 6px;
-    padding-bottom: 3px;
+    padding-bottom: 4px;
     scrollbar-width: thin;
   }
 
-  .necro-vault-card {
+  .necro-vault-item {
     flex: 0 0 auto;
-    min-width: 82px;
+    min-width: 52px;
     min-height: 44px;
+    touch-action: manipulation;
+    pointer-events: auto;
+  }
+
+  .necro-panel,
+  .sov-panel,
+  .gojo-panel,
+  .sukuna-panel {
+    overflow: visible;
+    pointer-events: auto;
+  }
+
+  .necro-skills-row-3,
+  .necro-skills-row-2,
+  .gojo-post-capture-bar {
+    position: relative;
+    z-index: 5;
+    pointer-events: auto;
   }
 
   /* Compact Piece Inspector on mobile */
@@ -4281,7 +4300,8 @@ dialog.cc-dialog::backdrop {
 .sov-skill-btn,
 .gojo-tech-btn,
 .necro-skill-btn,
-.necro-vault-card {
+.necro-vault-item,
+.necro-revive-card {
   touch-action: manipulation;
   pointer-events: auto;
 }

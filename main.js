@@ -1703,7 +1703,6 @@ function handleBoardSelectionChange(r, c, piece) {
   renderGojoAbilityPanel();
   renderNecromancerAbilityPanel();
   renderSovereignAbilityPanel();
-  renderSovereignAbilityPanel();
 }
 
 function renderSukunaAbilityPanel() {
@@ -3663,7 +3662,7 @@ function setupTouchLongPressTooltips() {
       clearSuppressed();
       if (e.pointerType !== 'touch') return;
       const targetBtn = e.target.closest(
-        '.sukuna-skill-btn, .sov-skill-btn, .gojo-tech-btn, .necro-skill-btn, .necro-vault-card, .palette-piece-btn'
+        '.sukuna-skill-btn, .sov-skill-btn, .gojo-tech-btn, .necro-skill-btn, .necro-vault-item, .palette-piece-btn'
       );
       if (!targetBtn) return;
 

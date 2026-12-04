@@ -1234,6 +1234,12 @@ export class BoardView {
           const nextKey = this._getTargetKey(this.targetingTarget);
           const isValid = Boolean(this.targetingTarget && this.targetingValid !== false);
 
+          // Stage 1 pickers (e.g., Launch Zombie picker): 1st tap on a valid unit advances immediately to Stage 2
+          if (isValid && this.targeting.abilityId === 'necro-launch-pick') {
+            this.callbacks.onConfirmAbilityTarget('necro-launch-pick', this.targetingTarget);
+            return;
+          }
+
           // Path B: 2nd tap on the same already-previewed target (or preselected single target) casts immediately
           if (isValid && wasValid && prevKey && prevKey === nextKey) {
             const { abilityId } = this.targeting;
