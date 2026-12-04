@@ -407,11 +407,24 @@ export function cloneStateFast(snap) {
 
 export class ChessEngine {
   constructor(config = {}) {
+    const legacyOpp = config.opponentId && config.opponentId !== 'local-2p' ? config.opponentId : 'human';
+    const whiteController =
+      config.whiteController || (config.playerColor === 'b' ? legacyOpp : 'human');
+    const blackController =
+      config.blackController || (config.playerColor !== 'b' ? legacyOpp : 'human');
+
     this.config = {
       mode: config.mode || 'classic',
       fromEditor: Boolean(config.fromEditor),
-      opponentId: config.opponentId || 'local-2p',
-      playerColor: config.playerColor === 'b' ? 'b' : 'w',
+      whiteController,
+      blackController,
+      opponentId:
+        blackController !== 'human'
+          ? blackController
+          : whiteController !== 'human'
+            ? whiteController
+            : 'local-2p',
+      playerColor: whiteController !== 'human' && blackController === 'human' ? 'b' : 'w',
       timeControlId: config.timeControlId || '10+0',
       customTime: config.customTime ? { ...config.customTime } : null,
       crazyPieces: Array.isArray(config.crazyPieces) ? [...config.crazyPieces] : [],

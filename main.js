@@ -181,9 +181,16 @@ function getBotColor(engine = state.engine) {
   return null;
 }
 
+function getCurrentTurnController(engine = state.engine) {
+  if (!engine) return 'human';
+  return engine.turn === 'w'
+    ? getWhiteController(engine.config)
+    : getBlackController(engine.config);
+}
+
 function isBotsTurn(engine = state.engine) {
   if (!engine) return false;
-  return isControllerBot(getControllerForColor(engine.turn, engine.config));
+  return isControllerBot(getCurrentTurnController(engine));
 }
 
 function getControllerLabel(controllerId, color) {
@@ -871,7 +878,7 @@ async function maybeTriggerBotTurn() {
   if (state.isBotMatchPaused && isBotVsBot(state.engine)) return;
   if (!isBotsTurn(state.engine)) return;
 
-  const activeBotId = getControllerForColor(state.engine.turn, state.engine.config);
+  const activeBotId = getCurrentTurnController(state.engine);
   const opp = getOpponentById(activeBotId);
   if (!opp || !opp.isBot) return;
 
@@ -3278,17 +3285,17 @@ function launchFromEditor() {
     bQ: document.getElementById('chk-castle-bq')?.checked ?? false,
   };
 
+  const wCtrl = document.getElementById('editor-white-controller')?.value || state.editor.whiteController || 'human';
+  const bCtrl = document.getElementById('editor-black-controller')?.value || state.editor.blackController || 'human';
+  state.editor.whiteController = wCtrl;
+  state.editor.blackController = bCtrl;
+
   const engine = new ChessEngine({
     mode: 'classic',
     fromEditor: true,
-    whiteController: state.editor.whiteController || 'human',
-    blackController: state.editor.blackController || 'human',
-    opponentId:
-      isControllerBot(state.editor.blackController)
-        ? state.editor.blackController
-        : isControllerBot(state.editor.whiteController)
-          ? state.editor.whiteController
-          : 'local-2p',
+    whiteController: wCtrl,
+    blackController: bCtrl,
+    opponentId: isControllerBot(bCtrl) ? bCtrl : isControllerBot(wCtrl) ? wCtrl : 'local-2p',
     timeControlId: state.editor.timeControlId,
     shieldBypassOnLastResort: state.editor.shieldBypassOnLastResort !== false,
     specialPiecesHaveShield: state.editor.specialPiecesHaveShield !== false,
@@ -3434,8 +3441,10 @@ function renderPartyPresetsUI() {
 
 function launchPartyPresetsMatch() {
   const draft = state.partyPresets;
-  const wCtrl = draft.whiteController || 'human';
-  const bCtrl = draft.blackController || 'human';
+  const wCtrl = document.getElementById('presets-white-controller')?.value || draft.whiteController || 'human';
+  const bCtrl = document.getElementById('presets-black-controller')?.value || draft.blackController || 'human';
+  draft.whiteController = wCtrl;
+  draft.blackController = bCtrl;
   const opponentId = isControllerBot(bCtrl) ? bCtrl : isControllerBot(wCtrl) ? wCtrl : 'local-2p';
 
   const customTime =
@@ -3915,8 +3924,10 @@ function init() {
     if (chkShields) state.setupDraft.specialPiecesHaveShield = chkShields.checked;
     if (chkBypass) state.setupDraft.shieldBypassOnLastResort = chkBypass.checked;
     if (chkAllied) state.setupDraft.alliedCapturesGrantPoints = chkAllied.checked;
-    const wCtrl = state.setupDraft.whiteController || 'human';
-    const bCtrl = state.setupDraft.blackController || 'human';
+    const wCtrl = document.getElementById('setup-white-controller')?.value || state.setupDraft.whiteController || 'human';
+    const bCtrl = document.getElementById('setup-black-controller')?.value || state.setupDraft.blackController || 'human';
+    state.setupDraft.whiteController = wCtrl;
+    state.setupDraft.blackController = bCtrl;
     state.setupDraft.opponentId = isControllerBot(bCtrl) ? bCtrl : isControllerBot(wCtrl) ? wCtrl : 'local-2p';
     setupDialog.close();
     const eng = new ChessEngine(state.setupDraft);
