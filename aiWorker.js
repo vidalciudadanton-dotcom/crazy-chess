@@ -207,9 +207,13 @@ function computePositionHash(engine) {
       mix(code);
       const st = p.state;
       if (st) {
-        if (st.shield) mix(code ^ 0x55aa11);
+        const hp = engine.getPieceShieldHp(p);
+        if (hp > 0) mix(code ^ (0x55aa11 * hp));
         if (st.fingers) mix((code << 5) ^ st.fingers);
         if (st.cursedEnergy) mix((code << 6) ^ st.cursedEnergy);
+        if (st.magic) mix((code << 7) ^ st.magic);
+        if (st.authority) mix((code << 8) ^ st.authority);
+        if (st.isExalted) mix(code ^ 0x33cc77);
       }
     }
   }
@@ -298,10 +302,10 @@ function evaluateState(engine, usePst = true, gmTactics = true) {
       const enemyKing = piece.color === 'w' ? bKing : wKing;
 
       if (hasShieldCap) {
-        // Universal Shield weight: +220 cp per HP for Necromancer 2/2 HP, +350 cp for 1-HP shields
+        // Universal Shield weight: +220 cp per 1 HP of active shield (protects against wasteful shield loss)
         const shieldHp = engine.getPieceShieldHp(piece);
         if (shieldHp > 0) {
-          abilityBonus += piece.type === 'M' ? shieldHp * 220 : 350;
+          abilityBonus += shieldHp * 220;
         } else {
           // Shieldless Super Piece under enemy attack = severe survival danger across all bot levels!
           const enemy = oppositeColor(piece.color);
@@ -332,9 +336,23 @@ function evaluateState(engine, usePst = true, gmTactics = true) {
         if (typeof def?.aiAbilityBonus === 'number') {
           abilityBonus += def.aiAbilityBonus;
         }
-        // Granted 1 HP Shield on Vanilla / Variant allies (+220 cp)
-        if (engine.getPieceShieldHp(piece) > 0) {
-          abilityBonus += 220;
+        // Granted 1 HP Shield on Vanilla / Variant allies (+220 cp per HP)
+        const grantedHp = engine.getPieceShieldHp(piece);
+        if (grantedHp > 0) {
+          abilityBonus += grantedHp * 220;
+        }
+      }
+
+      // Royal Shield-Bypass Threat (`kingThreatPenalty`):
+      // Enemy King (Classic or Swift King) COMPLETELY ignores shields and devours undefended shielded pieces!
+      if (!def?.isRoyal && enemyKing && engine.getPieceShieldHp(piece) > 0) {
+        if (engine.isPieceAttackingSquare(enemyKing.r, enemyKing.c, r, c, board)) {
+          const defendedByAlly = engine.isSquareAttacked(r, c, piece.color, board);
+          if (!defendedByAlly) {
+            abilityBonus -= Math.round(baseValue * 0.72);
+          } else {
+            abilityBonus -= 55;
+          }
         }
       }
 
@@ -1652,10 +1670,27 @@ function alphaBeta(engine, depth, alpha, beta, maximizingWhite, ctx) {
   }
 
   if (engine.status !== 'playing') {
+    if (engine.status === 'draw' || engine.status === 'stalemate') {
+      // Contempt anti-draw: if the root side is ahead (> +150 cp), strongly penalize draws (-300 cp)
+      const rootAdv = ctx.rootColor === 'w' ? ctx.rootEvalWhite : -ctx.rootEvalWhite;
+      if (rootAdv > 150) {
+        return ctx.rootColor === 'w' ? -300 : 300;
+      }
+      return 0;
+    }
     const evalCp = evaluateState(engine, ctx.usePst, ctx.gmTactics);
     if (evalCp > 90000) return evalCp + depth * 10;
     if (evalCp < -90000) return evalCp - depth * 10;
     return evalCp;
+  }
+
+  // Contempt penalty on 2-fold repetition when winning (> +150 cp) so AI plays to win instead of repeating
+  const posKey = engine.getPositionKey();
+  if ((engine.positionCounts[posKey] || 0) >= 2) {
+    const rootAdv = ctx.rootColor === 'w' ? ctx.rootEvalWhite : -ctx.rootEvalWhite;
+    if (rootAdv > 150) {
+      return ctx.rootColor === 'w' ? -300 : 300;
+    }
   }
 
   if (depth <= 0) {
@@ -1882,6 +1917,8 @@ function searchBestMove(engine, profile) {
   }
 
   const maximizingWhite = engine.turn === 'w';
+  const rootColor = engine.turn;
+  const rootEvalWhite = evaluateState(engine, usePst, gmTactics);
   const deadline = performance.now() + timeLimitMs;
 
   let completedScored = null;
@@ -1908,6 +1945,8 @@ function searchBestMove(engine, profile) {
       nodes: 0,
       usePst,
       useQuiescence: useQuiescence && currentDepth >= 2,
+      rootColor,
+      rootEvalWhite,
       abilitySkill,
       gmTactics,
     };

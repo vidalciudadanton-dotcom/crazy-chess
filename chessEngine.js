@@ -1008,7 +1008,30 @@ export class ChessEngine {
 
   getPositionKey() {
     const fenParts = this.toFen().split(' ');
-    return fenParts.slice(0, 4).join(' ');
+    const baseKey = fenParts.slice(0, 4).join(' ');
+    const extras = [];
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const p = this.board[r]?.[c];
+        if (!p) continue;
+        const hp = this.getPieceShieldHp(p);
+        const st = p.state || {};
+        const pts =
+          p.type === 'S'
+            ? Number(st.fingers) || 0
+            : p.type === 'G'
+              ? Number(st.cursedEnergy) || 0
+              : p.type === 'M'
+                ? Number(st.magic) || 0
+                : p.type === 'V'
+                  ? Number(st.authority) || 0
+                  : -1;
+        if (hp > 0 || pts >= 0) {
+          extras.push(`${r}${c}:${hp}:${pts >= 0 ? pts : ''}`);
+        }
+      }
+    }
+    return extras.length > 0 ? `${baseKey} | ${extras.join(',')}` : baseKey;
   }
 
   toPgn(meta = {}) {
