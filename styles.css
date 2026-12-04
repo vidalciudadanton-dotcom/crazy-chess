@@ -4785,21 +4785,41 @@ body {
   }
 }
 
-/* <= 900px: Full-screen square board (100dvh), hide eval-bar, scroll down for sidebar/controls */
+/* <= 900px: Safe top-aligned full-screen board (100svh), no top clipping, scroll down for sidebar */
 @media (max-width: 900px) {
   :root {
-    --board-size: min(calc(100vw - 12px), calc(100dvh - 110px));
+    --board-size: min(calc(100vw - 8px), calc(100svh - 165px));
   }
 
+  html {
+    scroll-padding-top: max(12px, env(safe-area-inset-top));
+    overflow-y: auto !important;
+    height: auto !important;
+  }
+
+  body,
   body.is-in-game {
     overflow-y: auto !important;
     height: auto !important;
+    max-height: none !important;
   }
 
-  #view-game.view.is-active {
+  body.is-in-game .app-shell,
+  .app-shell {
     height: auto !important;
-    min-height: 100dvh;
-    overflow-y: auto !important;
+    max-height: none !important;
+    min-height: 100svh;
+    overflow: visible !important;
+  }
+
+  #view-game.view.is-active,
+  #view-game.is-active {
+    height: auto !important;
+    max-height: none !important;
+    min-height: 100svh;
+    overflow: visible !important;
+    padding-top: max(8px, env(safe-area-inset-top)) !important;
+    padding-bottom: max(12px, env(safe-area-inset-bottom)) !important;
   }
 
   .game-layout,
@@ -4814,6 +4834,7 @@ body {
     padding: 0 0 24px !important;
     overflow: visible !important;
     height: auto !important;
+    max-height: none !important;
   }
 
   /* Hide evaluation bar completely on mobile/narrow screens so the board takes full width */
@@ -4822,15 +4843,19 @@ body {
     display: none !important;
   }
 
-  /* First screen (100dvh): full-bleed centered square chessboard */
+  /* First screen (100svh): strictly top-aligned (flex-start) so board NEVER clips under browser bar */
   .board-stage {
     width: 100%;
-    min-height: calc(100dvh - 54px);
+    min-height: 100svh;
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
-    padding: 6px !important;
+    justify-content: flex-start !important;
+    padding-top: max(12px, env(safe-area-inset-top)) !important;
+    padding-bottom: max(12px, env(safe-area-inset-bottom)) !important;
+    padding-left: 4px !important;
+    padding-right: 4px !important;
+    box-sizing: border-box;
     gap: 8px;
   }
 
@@ -4846,7 +4871,7 @@ body {
   #game-board-container.game-board-frame {
     width: var(--board-size) !important;
     height: var(--board-size) !important;
-    flex: 0 0 var(--board-size);
+    flex: 0 0 var(--board-size) !important;
     margin: 0 auto;
   }
 
