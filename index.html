@@ -23,6 +23,9 @@
         <span class="brand-badge">Fase 1</span>
       </div>
       <div class="topbar-actions">
+        <button id="btn-topbar-bot-pause" class="btn btn-secondary hidden" type="button" title="Pausar o reanudar partida Bot vs Bot">
+          ⏸ Pausar
+        </button>
         <button id="btn-topbar-sound" class="btn btn-ghost" type="button" title="Activar o silenciar sonido">
           🔊 Sonido
         </button>
@@ -129,6 +132,7 @@
         <div class="mobile-hud-left">
           <button id="btn-mobile-menu" class="mobile-hud-icon-btn" type="button" aria-label="Menú y opciones" title="Menú y opciones">☰</button>
           <button id="btn-mobile-sound" class="mobile-hud-icon-btn" type="button" aria-label="Sonido" title="Activar o silenciar sonido">🔊</button>
+          <button id="btn-mobile-bot-pause" class="mobile-hud-icon-btn hidden" type="button" aria-label="Pausar o reanudar Bot vs Bot" title="Pausar / Reanudar">⏸</button>
           <span id="mobile-turn-pill" class="mobile-turn-pill">Blancas</span>
         </div>
         <div class="mobile-hud-right">
@@ -638,11 +642,21 @@
 
           <!-- Opponent & Time Control -->
           <div class="editor-config-grid">
-            <div class="field-group">
-              <label class="field-label" for="editor-opponent-select">Oponente</label>
-              <select id="editor-opponent-select" class="cc-select"></select>
+            <div class="field-group field-group--full">
+              <span class="field-label">Controladores de Bando</span>
+              <div class="dual-controller-row">
+                <label class="dual-controller-field">
+                  <span class="dual-controller-label">♔ Blancas juegan con:</span>
+                  <select id="editor-white-controller" class="cc-select"></select>
+                </label>
+                <button id="btn-editor-swap-controllers" class="dual-swap-btn" type="button" title="Intercambiar Blancas y Negras" aria-label="Intercambiar Blancas y Negras">⇄</button>
+                <label class="dual-controller-field">
+                  <span class="dual-controller-label">♚ Negras juegan con:</span>
+                  <select id="editor-black-controller" class="cc-select"></select>
+                </label>
+              </div>
             </div>
-            <div class="field-group">
+            <div class="field-group field-group--full">
               <label class="field-label" for="editor-time-select">Control de tiempo</label>
               <select id="editor-time-select" class="cc-select"></select>
             </div>
@@ -793,26 +807,17 @@
           <!-- Left Column: Rival + Time -->
           <div class="presets-config-card">
             <div class="field-group">
-              <span class="field-label">Modo de Rival</span>
-              <div class="segmented-control">
-                <button id="btn-presets-rival-local" class="seg-btn" type="button">👥 2 Jugadores (Local)</button>
-                <button id="btn-presets-rival-bot" class="seg-btn is-selected" type="button">🤖 Contra Bot (IA)</button>
-              </div>
-            </div>
-
-            <div id="presets-bot-options" class="presets-bot-options">
-              <div class="field-group">
-                <span class="field-label">Dificultad del Bot</span>
-                <div id="presets-bot-difficulty-grid" class="choice-grid"></div>
-              </div>
-
-              <div class="field-group">
-                <span class="field-label">Tu Color</span>
-                <div id="presets-player-color-grid" class="segmented-control is-three-col">
-                  <button data-player-color="w" class="seg-btn is-selected" type="button">♔ Blancas</button>
-                  <button data-player-color="b" class="seg-btn" type="button">♚ Negras</button>
-                  <button data-player-color="random" class="seg-btn" type="button">🎲 Aleatorio</button>
-                </div>
+              <span class="field-label">Controladores de Bando (Humano / Bot)</span>
+              <div class="dual-controller-row">
+                <label class="dual-controller-field">
+                  <span class="dual-controller-label">♔ Blancas juegan con:</span>
+                  <select id="presets-white-controller" class="cc-select"></select>
+                </label>
+                <button id="btn-presets-swap-controllers" class="dual-swap-btn" type="button" title="Intercambiar Blancas y Negras" aria-label="Intercambiar Blancas y Negras">⇄</button>
+                <label class="dual-controller-field">
+                  <span class="dual-controller-label">♚ Negras juegan con:</span>
+                  <select id="presets-black-controller" class="cc-select"></select>
+                </label>
               </div>
             </div>
 
@@ -897,8 +902,18 @@
 
     <div class="dialog-body">
       <div class="field-group">
-        <span class="field-label">Oponente</span>
-        <div id="setup-opponent-grid" class="option-grid"></div>
+        <span class="field-label">Controladores de Bando (Humano / Bot)</span>
+        <div class="dual-controller-row">
+          <label class="dual-controller-field">
+            <span class="dual-controller-label">♔ Blancas juegan con:</span>
+            <select id="setup-white-controller" class="cc-select"></select>
+          </label>
+          <button id="btn-setup-swap-controllers" class="dual-swap-btn" type="button" title="Intercambiar Blancas y Negras" aria-label="Intercambiar Blancas y Negras">⇄</button>
+          <label class="dual-controller-field">
+            <span class="dual-controller-label">♚ Negras juegan con:</span>
+            <select id="setup-black-controller" class="cc-select"></select>
+          </label>
+        </div>
       </div>
 
       <div class="field-group">

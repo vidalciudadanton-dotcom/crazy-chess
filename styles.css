@@ -4460,3 +4460,62 @@ dialog.cc-dialog::backdrop {
   pointer-events: none;
   box-shadow: 0 0 6px rgba(251, 191, 36, 0.8);
 }
+
+/* Dual White / Black Controller Selectors + Swap Button */
+.field-group--full {
+  grid-column: 1 / -1;
+}
+
+.dual-controller-row {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: end;
+  gap: 8px;
+}
+
+.dual-controller-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.dual-controller-label {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.dual-swap-btn {
+  width: 42px;
+  height: 42px;
+  min-width: 42px;
+  min-height: 42px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--border-subtle);
+  color: #fef08a;
+  font-size: 1.1rem;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
+}
+
+.dual-swap-btn:hover {
+  background: rgba(250, 204, 21, 0.2);
+  border-color: rgba(250, 204, 21, 0.65);
+  transform: scale(1.04);
+}
+
+@media (max-width: 768px) {
+  .dual-controller-row {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+
+  .dual-swap-btn {
+    width: 100%;
+    min-height: 44px;
+  }
+}

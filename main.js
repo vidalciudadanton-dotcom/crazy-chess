@@ -72,9 +72,12 @@ const state = {
   activeTargeting: null, // { abilityId, sukunaR, sukunaC } or Gojo/Necromancer targeting
   clockTimerId: null,
   lastTickAt: 0,
+  isBotMatchPaused: false,
   setupDraft: {
     mode: 'classic',
     opponentId: 'local-2p',
+    whiteController: 'human',
+    blackController: 'human',
     timeControlId: '10+0',
     crazyPieces: ['gojo', 'sukuna'],
     shieldBypassOnLastResort: true,
@@ -86,6 +89,8 @@ const state = {
     selectedTool: { mode: 'piece', color: 'w', type: 'Q' },
     turn: 'w',
     opponentId: 'local-2p',
+    whiteController: 'human',
+    blackController: 'human',
     timeControlId: '10+0',
     shieldBypassOnLastResort: true,
     specialPiecesHaveShield: true,
@@ -94,9 +99,8 @@ const state = {
   partyPresets: {
     whitePreset: 'gojo_squad',
     blackPreset: 'sukuna_squad',
-    rivalMode: 'bot', // 'local' | 'bot'
-    botDifficultyId: 'bot-1650',
-    playerColorChoice: 'w', // 'w' | 'b' | 'random'
+    whiteController: 'human',
+    blackController: 'bot-1650',
     timeControlId: '10+0',
     customMinutes: 5,
     customIncrement: 3,
@@ -107,16 +111,118 @@ const state = {
   },
 };
 
+function getControllerOptions() {
+  return [
+    { id: 'human', label: '👤 Jugador (Humano)', shortName: 'Jugador', rating: 'Local', isBot: false },
+    ...OPPONENTS.filter((o) => o.isBot).map((o) => ({
+      id: o.id,
+      label: `🤖 ${o.name} (${o.rating})`,
+      shortName: o.shortName,
+      name: o.name,
+      rating: o.rating,
+      isBot: true,
+    })),
+  ];
+}
+
+function populateControllerSelect(selectEl, selectedValue) {
+  if (!selectEl) return;
+  const opts = getControllerOptions();
+  if (selectEl.options.length === 0) {
+    for (const item of opts) {
+      const opt = document.createElement('option');
+      opt.value = item.id;
+      opt.textContent = item.label;
+      selectEl.appendChild(opt);
+    }
+  }
+  selectEl.value = selectedValue || 'human';
+}
+
+function getWhiteController(config = state.engine?.config) {
+  if (!config) return 'human';
+  if (config.whiteController) return config.whiteController;
+  const opp = getOpponentById(config.opponentId);
+  if (opp.isBot && config.playerColor === 'b') return opp.id;
+  return 'human';
+}
+
+function getBlackController(config = state.engine?.config) {
+  if (!config) return 'human';
+  if (config.blackController) return config.blackController;
+  const opp = getOpponentById(config.opponentId);
+  if (opp.isBot && config.playerColor !== 'b') return opp.id;
+  return 'human';
+}
+
+function getControllerForColor(color, config = state.engine?.config) {
+  return color === 'b' ? getBlackController(config) : getWhiteController(config);
+}
+
+function isControllerBot(controllerId) {
+  return Boolean(controllerId && controllerId !== 'human' && getOpponentById(controllerId)?.isBot);
+}
+
+function isBotVsBot(engine = state.engine) {
+  if (!engine) return false;
+  return (
+    isControllerBot(getWhiteController(engine.config)) &&
+    isControllerBot(getBlackController(engine.config))
+  );
+}
+
 function getBotColor(engine = state.engine) {
   if (!engine) return null;
-  const opp = getOpponentById(engine.config.opponentId);
-  if (!opp.isBot) return null;
-  return engine.config.playerColor === 'b' ? 'w' : 'b';
+  const wBot = isControllerBot(getWhiteController(engine.config));
+  const bBot = isControllerBot(getBlackController(engine.config));
+  if (wBot && !bBot) return 'w';
+  if (bBot && !wBot) return 'b';
+  if (wBot && bBot) return engine.turn;
+  return null;
 }
 
 function isBotsTurn(engine = state.engine) {
-  const botColor = getBotColor(engine);
-  return Boolean(botColor && engine.turn === botColor);
+  if (!engine) return false;
+  return isControllerBot(getControllerForColor(engine.turn, engine.config));
+}
+
+function getControllerLabel(controllerId, color) {
+  if (isControllerBot(controllerId)) {
+    const opp = getOpponentById(controllerId);
+    return { name: opp.name, shortName: opp.shortName, rating: opp.rating, isBot: true };
+  }
+  return {
+    name: color === 'w' ? 'Jugador (Blancas)' : 'Jugador (Negras)',
+    shortName: 'Jugador',
+    rating: 'Local',
+    isBot: false,
+  };
+}
+
+function getMatchControllersSummary(config) {
+  const w = getControllerLabel(getWhiteController(config), 'w');
+  const b = getControllerLabel(getBlackController(config), 'b');
+  if (!w.isBot && !b.isBot) return '2 Jugadores (Local)';
+  if (w.isBot && b.isBot) return `${w.name} vs ${b.name}`;
+  return w.isBot ? `${w.name} (B) vs Jugador (N)` : `Jugador (B) vs ${b.name} (N)`;
+}
+
+function updateBotPauseButtons() {
+  const show =
+    state.currentView === 'game' &&
+    Boolean(state.engine) &&
+    state.engine.status === 'playing' &&
+    isBotVsBot(state.engine);
+  const topBtn = document.getElementById('btn-topbar-bot-pause');
+  const mobBtn = document.getElementById('btn-mobile-bot-pause');
+  if (topBtn) {
+    topBtn.classList.toggle('hidden', !show);
+    topBtn.textContent = state.isBotMatchPaused ? '▶ Reanudar' : '⏸ Pausar';
+  }
+  if (mobBtn) {
+    mobBtn.classList.toggle('hidden', !show);
+    mobBtn.textContent = state.isBotMatchPaused ? '▶' : '⏸';
+  }
 }
 
 function getMatchModeLabel(cfg) {
@@ -182,6 +288,7 @@ const gameBoardView = new BoardView(document.getElementById('game-board-containe
     if (!state.engine || state.engine.status !== 'playing' || !state.engine.isViewingLive()) {
       return false;
     }
+    if (isBotVsBot(state.engine)) return false;
     const botColor = getBotColor(state.engine);
     // Allow queuing premoves for the human's own pieces while the bot is thinking
     return Boolean(botColor && piece.color !== botColor && state.engine.turn === botColor);
@@ -292,6 +399,10 @@ function showView(viewKey) {
     stopClockLoop();
     state.botTurnToken++;
     state.isBotThinking = false;
+    state.isBotMatchPaused = false;
+    botManager.cancelPending();
+  }
+  updateBotPauseButtons();
     botManager.cancelPending();
     saveAutosave();
     refreshResumeButton();
@@ -467,24 +578,13 @@ function syncRuleCheckboxes(prefix, cfg) {
 }
 
 function renderSetupOptions() {
-  const oppGrid = document.getElementById('setup-opponent-grid');
+  const wSel = document.getElementById('setup-white-controller');
+  const bSel = document.getElementById('setup-black-controller');
   const timeGrid = document.getElementById('setup-time-grid');
   const crazyGrid = document.getElementById('setup-crazy-grid');
 
-  oppGrid.replaceChildren(
-    ...OPPONENTS.map((opp) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = `choice-chip ${state.setupDraft.opponentId === opp.id ? 'is-selected' : ''}`;
-      btn.innerHTML = `<strong>${opp.name}</strong><span>${opp.rating}</span>`;
-      btn.addEventListener('click', () => {
-        soundEngine.playClick();
-        state.setupDraft.opponentId = opp.id;
-        renderSetupOptions();
-      });
-      return btn;
-    })
-  );
+  populateControllerSelect(wSel, state.setupDraft.whiteController);
+  populateControllerSelect(bSel, state.setupDraft.blackController);
 
   timeGrid.replaceChildren(
     ...TIME_CONTROLS.map((tc) => {
@@ -612,6 +712,7 @@ function renderVisualSettingsOptions() {
 function startGameWithEngine(engine) {
   state.botTurnToken++;
   state.isBotThinking = false;
+  state.isBotMatchPaused = false;
   state.isHintLoading = false;
   botManager.cancelPending();
 
@@ -631,14 +732,17 @@ function startGameWithEngine(engine) {
   gameBoardView.clearHintArrow();
   gameBoardView.clearTargetingMode();
   gameBoardView.setPremove(null);
-  const botColor = getBotColor(engine);
-  gameBoardView.setFlipped(botColor === 'w');
+  const wBot = isControllerBot(getWhiteController(engine.config));
+  const bBot = isControllerBot(getBlackController(engine.config));
+  // Orient from Black's side ONLY when White is Bot and Black is Human
+  gameBoardView.setFlipped(wBot && !bBot);
 
   saveAutosave();
   refreshResumeButton();
   showView('game');
   renderGameUI();
   renderPieceInspector(null);
+  updateBotPauseButtons();
 
   if (isBotsTurn(engine) && engine.status === 'playing') {
     maybeTriggerBotTurn();
@@ -766,26 +870,41 @@ function handlePlayerMove(fromR, fromC, toR, toC, promotion = null, isBotMove = 
 
 async function maybeTriggerBotTurn() {
   if (!state.engine || state.engine.status !== 'playing' || !state.engine.isViewingLive()) return;
-  const opp = getOpponentById(state.engine.config.opponentId);
+  if (state.isBotMatchPaused && isBotVsBot(state.engine)) return;
   if (!isBotsTurn(state.engine)) return;
+
+  const activeBotId = getControllerForColor(state.engine.turn, state.engine.config);
+  const opp = getOpponentById(activeBotId);
+  if (!opp || !opp.isBot) return;
 
   const token = ++state.botTurnToken;
   state.isBotThinking = true;
   renderStatusBanner(state.engine.getViewedSnapshot(), true);
   renderHistoryButtons();
+  updateBotPauseButtons();
 
-  // Brief natural pacing for fast minimax tiers without blocking clocks
+  // Brief natural pacing (420 ms in Bot vs Bot so each move & ability FX is clearly visible)
   const startedAt = performance.now();
   try {
     const move = await botManager.requestBotMove(state.engine, opp.id);
     if (token !== state.botTurnToken || !state.engine || state.currentView !== 'game') return;
+    if (state.isBotMatchPaused && isBotVsBot(state.engine)) {
+      state.isBotThinking = false;
+      renderGameUI();
+      return;
+    }
 
     const elapsed = performance.now() - startedAt;
-    const minDelay = state.settings.botMinDelayMs ?? 600;
+    const minDelay = isBotVsBot(state.engine) ? 420 : (state.settings.botMinDelayMs ?? 450);
     if (elapsed < minDelay) {
       await new Promise((r) => setTimeout(r, minDelay - elapsed));
     }
     if (token !== state.botTurnToken || !state.engine || state.currentView !== 'game') return;
+    if (state.isBotMatchPaused && isBotVsBot(state.engine)) {
+      state.isBotThinking = false;
+      renderGameUI();
+      return;
+    }
 
     state.isBotThinking = false;
     if (move) {
@@ -989,6 +1108,30 @@ async function maybeTriggerBotTurn() {
         }
       } else {
         handlePlayerMove(move.fromR, move.fromC, move.toR, move.toC, move.promotion || null, true);
+        updateBotPauseButtons();
+        return;
+      }
+      updateBotPauseButtons();
+      // In Bot vs Bot (or chained bot turns), trigger the next bot after a clean visual pause
+      if (
+        state.engine &&
+        state.engine.status === 'playing' &&
+        state.currentView === 'game' &&
+        isBotsTurn(state.engine) &&
+        !state.isBotMatchPaused
+      ) {
+        setTimeout(() => {
+          if (
+            state.engine &&
+            state.engine.status === 'playing' &&
+            state.currentView === 'game' &&
+            isBotsTurn(state.engine) &&
+            !state.isBotMatchPaused &&
+            !state.isBotThinking
+          ) {
+            maybeTriggerBotTurn();
+          }
+        }, 420);
       }
     } else {
       renderGameUI();
@@ -1118,8 +1261,8 @@ function renderClocksAndStrips() {
     ? { whiteTimeMs: eng.whiteTimeMs, blackTimeMs: eng.blackTimeMs, turn: eng.turn, status: eng.status }
     : eng.getViewedSnapshot();
 
-  const opp = getOpponentById(eng.config.opponentId);
-  const botColor = getBotColor(eng);
+  const wCtrl = getControllerLabel(getWhiteController(eng.config), 'w');
+  const bCtrl = getControllerLabel(getBlackController(eng.config), 'b');
   const isUnlimited = eng.baseTimeMs <= 0;
   const flipped = gameBoardView.flipped;
   const isPresets = eng.config.mode === 'party_presets';
@@ -1127,21 +1270,15 @@ function renderClocksAndStrips() {
   const bPresetLabel = isPresets ? ` · ${getTeamPresetById(eng.config.blackPreset).name}` : '';
 
   const whiteInfo = {
-    name:
-      botColor === 'w'
-        ? `${opp.name}${wPresetLabel}`
-        : `${opp.isBot ? 'Jugador (Blancas)' : 'Jugador 1 (Blancas)'}${wPresetLabel}`,
-    rating: botColor === 'w' ? opp.rating : 'Local',
+    name: `${wCtrl.name}${wPresetLabel}`,
+    rating: wCtrl.rating,
     avatar: '♔',
     timeMs: snap.whiteTimeMs,
     color: 'w',
   };
   const blackInfo = {
-    name:
-      botColor === 'b'
-        ? `${opp.name}${bPresetLabel}`
-        : `${opp.isBot ? 'Jugador (Negras)' : 'Jugador 2 (Negras)'}${bPresetLabel}`,
-    rating: botColor === 'b' ? opp.rating : 'Local',
+    name: `${bCtrl.name}${bPresetLabel}`,
+    rating: bCtrl.rating,
     avatar: '♚',
     timeMs: snap.blackTimeMs,
     color: 'b',
@@ -1247,9 +1384,16 @@ function renderStatusBanner(snap, isLive) {
     return;
   }
 
+  if (state.isBotMatchPaused && isBotVsBot(state.engine)) {
+    banner.classList.add('is-history');
+    textEl.textContent = 'Bot vs Bot en pausa · Pulsa Reanudar para continuar';
+    syncMobileTurnPill('En pausa');
+    return;
+  }
+
   if (state.isBotThinking) {
-    const opp = getOpponentById(state.engine.config.opponentId);
-    textEl.textContent = `${opp.name} está pensando...`;
+    const activeBot = getControllerLabel(getControllerForColor(snap.turn, state.engine.config), snap.turn);
+    textEl.textContent = `${activeBot.name} (${snap.turn === 'w' ? 'B' : 'N'}) está pensando...`;
     syncMobileTurnPill('Pensando…');
     return;
   }
@@ -1394,10 +1538,10 @@ function renderHistoryButtons() {
 
 function renderMatchSummary() {
   const eng = state.engine;
-  const opp = getOpponentById(eng.config.opponentId);
   const tc = getTimeControlById(eng.config.timeControlId, eng.config.customTime);
 
-  document.getElementById('summary-opponent').textContent = opp.shortName;
+  document.getElementById('summary-opponent').textContent = getMatchControllersSummary(eng.config);
+  updateBotPauseButtons();
   const aiEl = document.getElementById('summary-ai-engine');
   if (aiEl) aiEl.textContent = botManager.getActiveEngineLabel(eng);
   document.getElementById('summary-time').textContent = tc.label;
@@ -1626,7 +1770,7 @@ function renderSukunaAbilityPanel() {
   for (const ab of abilities) {
     const btn = document.getElementById(ab.btnId);
     if (!btn) continue;
-    btn.disabled = state.isBotThinking || fingers < ab.cost;
+    btn.disabled = state.isBotThinking || isBotsTurn(state.engine) || fingers < ab.cost;
     btn.classList.toggle('is-aiming', state.activeTargeting?.abilityId === ab.id);
   }
 }
@@ -2095,7 +2239,7 @@ function renderNecromancerAbilityPanel() {
       state.engine.pendingPostMove.c === coords.c
   );
   const isMindControl = Boolean(state.engine.pendingMindControl);
-  const isMyTurn = !state.isBotThinking && (isPostMove || isMindControl || necro.color === state.engine.turn);
+  const isMyTurn = !state.isBotThinking && !isBotsTurn(state.engine) && (isPostMove || isMindControl || necro.color === state.engine.turn);
 
   const hp = state.engine.getPieceShieldHp(necro);
   const magic = Number(necro.state?.magic) || 0;
@@ -2502,7 +2646,7 @@ function renderSovereignAbilityPanel() {
       state.engine.pendingSovereignPostMove.r === coords.r &&
       state.engine.pendingSovereignPostMove.c === coords.c
   );
-  const isMyTurn = !state.isBotThinking && (isPostMove || sov.color === state.engine.turn);
+  const isMyTurn = !state.isBotThinking && !isBotsTurn(state.engine) && (isPostMove || sov.color === state.engine.turn);
   const hp = state.engine.getPieceShieldHp(sov);
   const pts = Number(sov.state?.authority) || 0;
   const maxPts = Number(sov.state?.maxAuthority) || 20;
@@ -2780,18 +2924,12 @@ function openPositionEditor() {
 }
 
 function populateEditorSelects() {
-  const oppSel = document.getElementById('editor-opponent-select');
+  const wSel = document.getElementById('editor-white-controller');
+  const bSel = document.getElementById('editor-black-controller');
   const timeSel = document.getElementById('editor-time-select');
 
-  if (oppSel && oppSel.options.length === 0) {
-    for (const opp of OPPONENTS) {
-      const opt = document.createElement('option');
-      opt.value = opp.id;
-      opt.textContent = `${opp.name} (${opp.rating})`;
-      oppSel.appendChild(opt);
-    }
-  }
-  if (oppSel) oppSel.value = state.editor.opponentId;
+  populateControllerSelect(wSel, state.editor.whiteController);
+  populateControllerSelect(bSel, state.editor.blackController);
 
   if (timeSel && timeSel.options.length === 0) {
     for (const tc of TIME_CONTROLS) {
@@ -3145,7 +3283,14 @@ function launchFromEditor() {
   const engine = new ChessEngine({
     mode: 'classic',
     fromEditor: true,
-    opponentId: state.editor.opponentId,
+    whiteController: state.editor.whiteController || 'human',
+    blackController: state.editor.blackController || 'human',
+    opponentId:
+      isControllerBot(state.editor.blackController)
+        ? state.editor.blackController
+        : isControllerBot(state.editor.whiteController)
+          ? state.editor.whiteController
+          : 'local-2p',
     timeControlId: state.editor.timeControlId,
     shieldBypassOnLastResort: state.editor.shieldBypassOnLastResort !== false,
     specialPiecesHaveShield: state.editor.specialPiecesHaveShield !== false,
@@ -3227,38 +3372,8 @@ function renderPartyPresetsUI() {
   renderPresetRosterPreview(document.getElementById('presets-black-preview'), bPreset, 'b');
 
   // Rival mode & Bot options
-  document
-    .getElementById('btn-presets-rival-local')
-    ?.classList.toggle('is-selected', draft.rivalMode === 'local');
-  document
-    .getElementById('btn-presets-rival-bot')
-    ?.classList.toggle('is-selected', draft.rivalMode === 'bot');
-  document
-    .getElementById('presets-bot-options')
-    ?.classList.toggle('hidden', draft.rivalMode !== 'bot');
-
-  const botGrid = document.getElementById('presets-bot-difficulty-grid');
-  if (botGrid) {
-    const bots = OPPONENTS.filter((o) => o.isBot);
-    botGrid.replaceChildren(
-      ...bots.map((bot) => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = `choice-chip ${draft.botDifficultyId === bot.id ? 'is-selected' : ''}`;
-        btn.innerHTML = `<strong>${bot.name}</strong><span>${bot.rating}</span>`;
-        btn.addEventListener('click', () => {
-          soundEngine.playClick();
-          draft.botDifficultyId = bot.id;
-          renderPartyPresetsUI();
-        });
-        return btn;
-      })
-    );
-  }
-
-  document.querySelectorAll('#presets-player-color-grid [data-player-color]').forEach((btn) => {
-    btn.classList.toggle('is-selected', btn.dataset.playerColor === draft.playerColorChoice);
-  });
+  populateControllerSelect(document.getElementById('presets-white-controller'), draft.whiteController);
+  populateControllerSelect(document.getElementById('presets-black-controller'), draft.blackController);
 
   // Time controls (+ Personalizado)
   const timeGrid = document.getElementById('presets-time-grid');
@@ -3321,15 +3436,9 @@ function renderPartyPresetsUI() {
 
 function launchPartyPresetsMatch() {
   const draft = state.partyPresets;
-  const opponentId = draft.rivalMode === 'bot' ? draft.botDifficultyId : 'local-2p';
-  const resolvedPlayerColor =
-    draft.rivalMode !== 'bot'
-      ? 'w'
-      : draft.playerColorChoice === 'random'
-        ? Math.random() < 0.5
-          ? 'w'
-          : 'b'
-        : draft.playerColorChoice;
+  const wCtrl = draft.whiteController || 'human';
+  const bCtrl = draft.blackController || 'human';
+  const opponentId = isControllerBot(bCtrl) ? bCtrl : isControllerBot(wCtrl) ? wCtrl : 'local-2p';
 
   const customTime =
     draft.timeControlId === 'custom'
@@ -3343,8 +3452,9 @@ function launchPartyPresetsMatch() {
     mode: 'party_presets',
     whitePreset: draft.whitePreset,
     blackPreset: draft.blackPreset,
+    whiteController: wCtrl,
+    blackController: bCtrl,
     opponentId,
-    playerColor: resolvedPlayerColor,
     timeControlId: draft.timeControlId,
     customTime,
     startingEnergy: draft.startingEnergy,
@@ -3752,6 +3862,54 @@ function init() {
   enableDialogBackdropClose(setupDialog);
   document.getElementById('btn-close-setup').addEventListener('click', () => setupDialog.close());
   document.getElementById('btn-cancel-setup').addEventListener('click', () => setupDialog.close());
+  document.getElementById('setup-white-controller')?.addEventListener('change', (e) => {
+    state.setupDraft.whiteController = e.target.value;
+  });
+  document.getElementById('setup-black-controller')?.addEventListener('change', (e) => {
+    state.setupDraft.blackController = e.target.value;
+  });
+  document.getElementById('btn-setup-swap-controllers')?.addEventListener('click', () => {
+    soundEngine.playClick();
+    const tmp = state.setupDraft.whiteController;
+    state.setupDraft.whiteController = state.setupDraft.blackController;
+    state.setupDraft.blackController = tmp;
+    renderSetupOptions();
+  });
+
+  document.getElementById('presets-white-controller')?.addEventListener('change', (e) => {
+    state.partyPresets.whiteController = e.target.value;
+  });
+  document.getElementById('presets-black-controller')?.addEventListener('change', (e) => {
+    state.partyPresets.blackController = e.target.value;
+  });
+  document.getElementById('btn-presets-swap-controllers')?.addEventListener('click', () => {
+    soundEngine.playClick();
+    const tmp = state.partyPresets.whiteController;
+    state.partyPresets.whiteController = state.partyPresets.blackController;
+    state.partyPresets.blackController = tmp;
+    renderPartyPresetsUI();
+  });
+
+  const toggleBotMatchPause = () => {
+    if (!state.engine || !isBotVsBot(state.engine) || state.engine.status !== 'playing') return;
+    soundEngine.playClick();
+    state.isBotMatchPaused = !state.isBotMatchPaused;
+    if (state.isBotMatchPaused) {
+      state.botTurnToken++;
+      state.isBotThinking = false;
+      botManager.cancelPending();
+      renderGameUI();
+    } else {
+      updateBotPauseButtons();
+      renderStatusBanner(state.engine.getViewedSnapshot(), state.engine.isViewingLive());
+      if (isBotsTurn(state.engine)) {
+        maybeTriggerBotTurn();
+      }
+    }
+  };
+  document.getElementById('btn-topbar-bot-pause')?.addEventListener('click', toggleBotMatchPause);
+  document.getElementById('btn-mobile-bot-pause')?.addEventListener('click', toggleBotMatchPause);
+
   document.getElementById('btn-start-match').addEventListener('click', () => {
     const chkShields = document.getElementById('chk-setup-special-shields');
     const chkBypass = document.getElementById('chk-setup-shield-bypass');
@@ -3759,6 +3917,9 @@ function init() {
     if (chkShields) state.setupDraft.specialPiecesHaveShield = chkShields.checked;
     if (chkBypass) state.setupDraft.shieldBypassOnLastResort = chkBypass.checked;
     if (chkAllied) state.setupDraft.alliedCapturesGrantPoints = chkAllied.checked;
+    const wCtrl = state.setupDraft.whiteController || 'human';
+    const bCtrl = state.setupDraft.blackController || 'human';
+    state.setupDraft.opponentId = isControllerBot(bCtrl) ? bCtrl : isControllerBot(wCtrl) ? wCtrl : 'local-2p';
     setupDialog.close();
     const eng = new ChessEngine(state.setupDraft);
     startGameWithEngine(eng);
@@ -3856,8 +4017,18 @@ function init() {
     hideEditorAlert();
   });
 
-  document.getElementById('editor-opponent-select').addEventListener('change', (e) => {
-    state.editor.opponentId = e.target.value;
+  document.getElementById('editor-white-controller')?.addEventListener('change', (e) => {
+    state.editor.whiteController = e.target.value;
+  });
+  document.getElementById('editor-black-controller')?.addEventListener('change', (e) => {
+    state.editor.blackController = e.target.value;
+  });
+  document.getElementById('btn-editor-swap-controllers')?.addEventListener('click', () => {
+    soundEngine.playClick();
+    const tmp = state.editor.whiteController;
+    state.editor.whiteController = state.editor.blackController;
+    state.editor.blackController = tmp;
+    populateEditorSelects();
   });
 
   document.getElementById('editor-time-select').addEventListener('change', (e) => {
