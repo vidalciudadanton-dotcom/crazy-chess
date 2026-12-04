@@ -2298,16 +2298,10 @@ export class ChessEngine {
         const p = board[nr][nc];
         if (!p || p.color !== byColor) continue;
         if (p.type === 'N' || p.type === 'JG' || p.type === 'CH' || p.type === 'M') return true;
-        if (
-          (p.type === 'S' || p.type === 'G') &&
-          this.isNonJumpingLPathClear(nr, nc, targetR, targetC, board, tileEffects)
-        ) {
-          return true;
-        }
       }
     }
 
-    // 2b. Camel long-L jump attacks (3x1): Grifo & Emperador jump freely, Gojo blocked by intermediate pieces
+    // 2b. Camel long-L jump attacks (3x1): Grifo & Emperador jump freely, El Soberano blocked by intermediate pieces
     const camelDeltas = [
       [-3, -1], [-3, 1], [-1, -3], [-1, 3],
       [1, -3], [1, 3], [3, -1], [3, 1],
@@ -2320,7 +2314,7 @@ export class ChessEngine {
         if (!p || p.color !== byColor) continue;
         if (p.type === 'JG' || p.type === 'EM') return true;
         if (
-          (p.type === 'G' || p.type === 'V') &&
+          p.type === 'V' &&
           this.isNonJumpingLPathClear(nr, nc, targetR, targetC, board, tileEffects)
         ) {
           return true;
@@ -2472,15 +2466,7 @@ export class ChessEngine {
       return true;
     }
 
-    if (type === 'S' || type === 'G') {
-      if ((absR === 2 && absC === 1) || (absR === 1 && absC === 2)) {
-        if (this.isNonJumpingLPathClear(r, c, targetR, targetC, board, tileEffects)) {
-          return true;
-        }
-      }
-    }
-
-    if (type === 'G' || type === 'V') {
+    if (type === 'V') {
       if ((absR === 3 && absC === 1) || (absR === 1 && absC === 3)) {
         if (this.isNonJumpingLPathClear(r, c, targetR, targetC, board, tileEffects)) {
           return true;
@@ -2791,42 +2777,12 @@ export class ChessEngine {
         [1, -2], [1, 2], [2, -1], [2, 1],
       ];
       for (const [dr, dc] of knightDeltas) pushIfValid(r + dr, c + dc);
-    } else if (type === 'S') {
-      // Ryomen Sukuna: Queen + non-jumping L-step (2x1 blocked by intermediate pieces)
+    } else if (type === 'S' || type === 'G' || (PIECE_REGISTRY[type]?.category === 'super' && type !== 'M' && type !== 'V')) {
+      // All Super Pieces except Necromancer ('M') and Sovereign ('V') move as a Queen
       addSlider([
         [-1, -1], [-1, 1], [1, -1], [1, 1],
         [-1, 0], [1, 0], [0, -1], [0, 1],
       ]);
-      const knightDeltas = [
-        [-2, -1], [-2, 1], [-1, -2], [-1, 2],
-        [1, -2], [1, 2], [2, -1], [2, 1],
-      ];
-      for (const [dr, dc] of knightDeltas) {
-        const nr = r + dr;
-        const nc = c + dc;
-        if (inBounds(nr, nc) && this.isNonJumpingLPathClear(r, c, nr, nc, board)) {
-          pushIfValid(nr, nc);
-        }
-      }
-    } else if (type === 'G') {
-      // Satoru Gojo: Queen + non-jumping L-steps (2x1 & 3x1 blocked by intermediate pieces)
-      addSlider([
-        [-1, -1], [-1, 1], [1, -1], [1, 1],
-        [-1, 0], [1, 0], [0, -1], [0, 1],
-      ]);
-      const jumpDeltas = [
-        [-2, -1], [-2, 1], [-1, -2], [-1, 2],
-        [1, -2], [1, 2], [2, -1], [2, 1],
-        [-3, -1], [-3, 1], [-1, -3], [-1, 3],
-        [1, -3], [1, 3], [3, -1], [3, 1],
-      ];
-      for (const [dr, dc] of jumpDeltas) {
-        const nr = r + dr;
-        const nc = c + dc;
-        if (inBounds(nr, nc) && this.isNonJumpingLPathClear(r, c, nr, nc, board)) {
-          pushIfValid(nr, nc);
-        }
-      }
     } else if (type === 'K' || type === 'SK') {
       for (let dr = -1; dr <= 1; dr++) {
         for (let dc = -1; dc <= 1; dc++) {

@@ -15,13 +15,13 @@ export const CRAZY_PIECES = [
     id: 'gojo',
     pieceType: 'G',
     name: 'Satoru Gojo',
-    description: 'Dama + "L" 2×1 y 3×1 (sin saltar) · Escudo · 4 Técnicas post-captura',
+    description: 'Movimiento de Dama · Escudo · 4 Técnicas (Rojo, Azul, RCT, Purple)',
   },
   {
     id: 'sukuna',
     pieceType: 'S',
     name: 'Ryomen Sukuna',
-    description: 'Dama + "L" 2×1 (sin saltar) · Dedos (0-20) · Escudo · 3 Técnicas',
+    description: 'Movimiento de Dama · Dedos (0-20) · Escudo · 3 Técnicas',
   },
   {
     id: 'necromancer',
@@ -446,9 +446,9 @@ export const PIECE_REGISTRY = {
     ],
     fenChar: 's',
     defaultState: { fingers: 0, shield: true },
-    movementSummary: 'Dama + paso en "L" (sin saltar piezas) · Dedos · Escudo',
+    movementSummary: 'Movimiento de Dama · Dedos (0-20) · Escudo',
     description:
-      'Rey de las Maldiciones. Combina movimiento de Dama + paso en "L" (2×1), pero sus saltos en «L» no pueden saltar por encima de otras piezas si el camino está bloqueado. Empieza con Escudo activo (absorbe 1 captura haciendo rebotar al atacante o 1 impacto de habilidad; con la regla de último recurso activa, solo se anula en jaque si el rival no tiene ninguna otra jugada legal para escapar). Acumula Dedos (0-20) cada vez que él o cualquier ficha aliada captura a un enemigo (+1 Peón, +2 Superpeón, +3 Caballo/Alfil/Grifo/Alfil Dragón, +5 Torre/Canciller, +9 Dama/Emperador, +10 Súper Fichas) para lanzar Dismantle (5), Fuga (10) y Malevolent Shrine (20, restaura el Escudo si estaba roto). Las bajas por habilidades otorgan la mitad de PTS (mín. 1), mientras que las capturas físicas otorgan el 100 %.',
+      'Rey de las Maldiciones. Se mueve y ataca exactamente como una Dama (deslizamiento ortogonal y diagonal libre hasta chocar con una pieza o el borde). Empieza con Escudo activo (absorbe 1 captura haciendo rebotar al atacante o 1 impacto de habilidad; con la regla de último recurso activa, solo se anula en jaque si el rival no tiene ninguna otra jugada legal para escapar). Acumula Dedos (0-20) cada vez que él o cualquier ficha aliada captura a un enemigo (+1 Peón, +2 Superpeón, +3 Caballo/Alfil/Grifo/Alfil Dragón, +5 Torre/Canciller, +9 Dama/Emperador, +10 Súper Fichas) para lanzar Dismantle (5), Fuga (10) y Malevolent Shrine (20, restaura el Escudo si estaba roto). Las bajas por habilidades otorgan la mitad de PTS (mín. 1), mientras que las capturas físicas otorgan el 100 %.',
     aiAbilityBonus(piece, r, c, engine) {
       const st = piece.state || {};
       let bonus = 0;
@@ -513,9 +513,9 @@ export const PIECE_REGISTRY = {
     ],
     fenChar: 'g',
     defaultState: { cursedEnergy: 0, maxCursedEnergy: 20, shield: true },
-    movementSummary: 'Dama + "L" 2×1 y 3×1 (sin saltar piezas) · Escudo · 0-20 PTS',
+    movementSummary: 'Movimiento de Dama · Escudo · 0-20 PTS',
     description:
-      'Hechicero de Grado Especial. Combina Dama + paso en "L" corto (2×1) y largo (3×1), pero sus saltos en «L» no pueden saltar por encima de otras piezas si el camino está bloqueado. Comienza con Escudo activo (absorbe 1 captura haciendo rebotar al atacante o 1 impacto de habilidad; con la regla de último recurso activa, solo se anula en jaque si el rival no tiene ninguna otra jugada legal para escapar). Acumula Energía Maldita (0-20 PTS) cada vez que él o cualquier ficha aliada captura a un enemigo (+1 Peón, +2 Superpeón, +3 Caballo/Alfil/Grifo/Alfil Dragón, +5 Torre/Canciller, +9 Dama/Emperador, +10 Súper Fichas). Puede lanzar Rojo (5 PTS · acción directa de turno, proyectil máx. 6 casillas con patrón de 4 casillas) o, inmediatamente tras una captura, Azul (10 PTS · 3×3), RCT Heal (15 PTS · restaura Escudo) y Purple (20 PTS · 5×5). Las bajas por habilidades otorgan la mitad de PTS (mín. 1), mientras que las capturas físicas otorgan el 100 %.',
+      'Hechicero de Grado Especial. Se mueve y ataca exactamente como una Dama (deslizamiento ortogonal y diagonal libre hasta chocar con una pieza o el borde). Comienza con Escudo activo (absorbe 1 captura haciendo rebotar al atacante o 1 impacto de habilidad; con la regla de último recurso activa, solo se anula en jaque si el rival no tiene ninguna otra jugada legal para escapar). Acumula Energía Maldita (0-20 PTS) cada vez que él o cualquier ficha aliada captura a un enemigo (+1 Peón, +2 Superpeón, +3 Caballo/Alfil/Grifo/Alfil Dragón, +5 Torre/Canciller, +9 Dama/Emperador, +10 Súper Fichas). Puede lanzar Rojo (5 PTS · acción directa de turno, proyectil máx. 6 casillas con patrón de 4 casillas) o, inmediatamente tras una captura, Azul (10 PTS · 3×3), RCT Heal (15 PTS · restaura Escudo) y Purple (20 PTS · 5×5). Las bajas por habilidades otorgan la mitad de PTS (mín. 1), mientras que las capturas físicas otorgan el 100 %.',
     aiAbilityBonus(piece, r, c, engine) {
       const st = piece.state || {};
       let bonus = 0;
