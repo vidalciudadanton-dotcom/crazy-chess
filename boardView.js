@@ -390,25 +390,24 @@ export class BoardView {
   }
 
   /**
-   * Draws a proportional red targeting sightline inside the 800x800 board overlay SVG
-   * (z-index: 45, strictly aligned center-to-center over the 64 squares at any viewport size).
+   * Draws a pulsing crimson target ring inside the 800x800 board overlay SVG
+   * (z-index: 45) centered on the observing victim's square (observerR, observerC),
+   * matching Sabueso Carmesí's radar lock aesthetic at any viewport size or board flip.
    */
-  drawAnomalySightLine(fromR, fromC, toR, toC, durationMs = 900) {
+  drawAnomalySightLine(observerR, observerC, _anomalyR, _anomalyC, durationMs = 900) {
     if (!this.container) return;
     const overlaySvg = this.container.querySelector('.board-overlay-svg');
     if (!overlaySvg) return;
 
-    const p1 = this.getSquareCenter800(fromR, fromC);
-    const p2 = this.getSquareCenter800(toR, toC);
+    const { cx, cy } = this.getSquareCenter800(observerR, observerC);
 
     const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
     g.setAttribute('class', 'anomaly-sight-group');
     g.style.setProperty('--sight-duration', `${durationMs}ms`);
     g.innerHTML =
-      `<line x1="${p1.cx}" y1="${p1.cy}" x2="${p2.cx}" y2="${p2.cy}" stroke="rgba(239, 68, 68, 0.35)" stroke-width="24" stroke-linecap="round" />` +
-      `<line x1="${p1.cx}" y1="${p1.cy}" x2="${p2.cx}" y2="${p2.cy}" stroke="#ef4444" stroke-width="10" stroke-dasharray="22 12" stroke-linecap="round" />` +
-      `<circle cx="${p1.cx}" cy="${p1.cy}" r="18" fill="rgba(252, 165, 165, 0.45)" stroke="#dc2626" stroke-width="6" />` +
-      `<circle cx="${p2.cx}" cy="${p2.cy}" r="24" fill="none" stroke="#ef4444" stroke-width="7" />`;
+      `<circle cx="${cx}" cy="${cy}" r="42" fill="rgba(239, 68, 68, 0.22)" stroke="#ef4444" stroke-width="7" />` +
+      `<circle cx="${cx}" cy="${cy}" r="30" fill="none" stroke="#fca5a5" stroke-width="4" stroke-dasharray="14 8" />` +
+      `<circle cx="${cx}" cy="${cy}" r="9" fill="#ef4444" opacity="0.85" />`;
 
     overlaySvg.appendChild(g);
     setTimeout(() => g.remove(), durationMs + 50);

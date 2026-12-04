@@ -4630,14 +4630,87 @@ body {
   animation-duration: var(--fx-duration, 700ms);
 }
 
-/* Strictly square, viewport-safe board container + 100% scaling piece/anomaly SVGs */
+:root {
+  --board-size: min(62vw, calc(100dvh - 170px), 640px);
+}
+
+.board-and-eval-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+}
+
+/* Strictly square board driven by explicit --board-size (never collapses inside flex) */
 #game-board-container.game-board-frame {
-  width: min(100%, calc(100dvh - 220px));
+  width: var(--board-size) !important;
+  height: var(--board-size) !important;
+  min-width: 240px;
+  min-height: 240px;
   max-width: 100%;
   aspect-ratio: 1 / 1;
-  height: auto;
-  flex: 0 1 auto;
+  flex: 0 0 var(--board-size);
   position: relative;
+  margin: 0;
+}
+
+/* Eval bar ALWAYS vertical beside the board with exact matching height */
+.game-layout .eval-bar-wrap,
+.eval-bar-wrap {
+  display: flex !important;
+  flex-direction: column;
+  align-self: center;
+  width: clamp(16px, 2vw, 26px);
+  height: var(--board-size);
+  min-height: 240px;
+  flex: 0 0 auto;
+  padding: 0;
+  min-width: 0;
+}
+
+.eval-bar {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #2f2d2a;
+  border: 1px solid var(--border-strong);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.eval-bar-white {
+  width: 100% !important;
+  height: var(--eval-white-pct, 50%) !important;
+  background: #f0f0f0;
+  transition: height 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.eval-bar-score {
+  left: 0;
+  right: 0;
+  text-align: center;
+  transform: none;
+  padding: 3px 1px;
+  font-size: 0.62rem;
+}
+
+.eval-bar-score.is-white-adv {
+  bottom: 4px;
+  top: auto;
+  color: #1f1e1c;
+}
+
+.eval-bar-score.is-black-adv {
+  top: 4px;
+  bottom: auto;
+  color: #f5f5f5;
 }
 
 .board-square .piece-svg,
@@ -4712,8 +4785,12 @@ body {
   }
 }
 
-/* <= 900px: Single-column layout & Horizontal Eval Bar (16px tall) above the board */
+/* <= 900px: Single-column layout, board stays beside vertical eval-bar with explicit --board-size */
 @media (max-width: 900px) {
+  :root {
+    --board-size: min(calc(100vw - 56px), calc(100dvh - 220px), 520px);
+  }
+
   .game-layout,
   .editor-layout,
   .presets-config-columns,
@@ -4723,62 +4800,16 @@ body {
 
   .game-layout {
     max-width: 100%;
-    padding: 8px 10px 16px;
+    padding: 8px 8px 16px;
   }
 
   .board-and-eval-row {
-    flex-direction: column;
+    display: flex;
+    flex-direction: row;
     align-items: center;
-    gap: 6px;
-  }
-
-  /* Keep eval-bar visible as a sleek horizontal bar on narrow/mobile screens */
-  .game-layout .eval-bar-wrap,
-  .eval-bar-wrap {
-    display: flex !important;
-    flex-direction: row;
-    width: min(100%, calc(100dvh - 220px));
-    max-width: 100%;
-    height: 16px;
-    padding: 0;
-    align-self: center;
-  }
-
-  .eval-bar {
+    justify-content: center;
+    gap: 8px;
     width: 100%;
-    height: 16px;
-    min-height: 16px;
-    flex-direction: row;
-    justify-content: flex-start;
-    border-radius: 999px;
-  }
-
-  .eval-bar-white {
-    height: 100% !important;
-    width: var(--eval-white-pct, 50%) !important;
-  }
-
-  .eval-bar-score {
-    top: 50%;
-    bottom: auto;
-    transform: translateY(-50%);
-    padding: 0 6px;
-    font-size: 0.62rem;
-    line-height: 1;
-  }
-
-  .eval-bar-score.is-white-adv {
-    left: 4px;
-    right: auto;
-    bottom: auto;
-    text-align: left;
-  }
-
-  .eval-bar-score.is-black-adv {
-    right: 4px;
-    left: auto;
-    top: 50%;
-    text-align: right;
   }
 
   .party-header {
