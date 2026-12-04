@@ -845,6 +845,23 @@ async function maybeTriggerBotTurn() {
             triggerLiveEvaluation();
           } else renderGameUI();
         } else renderGameUI();
+      } else if (move.kind === 'sovDirectAssault') {
+        if (state.engine.activateSovereignCheckAssault(move.pieceR, move.pieceC)) {
+          const aRes = state.engine.executeSovereignAssaultOrder(
+            move.uFromR,
+            move.uFromC,
+            move.uToR,
+            move.uToC,
+            move.uPromo || null
+          );
+          if (aRes) {
+            soundEngine.playSovereignAssault();
+            saveAutosave();
+            renderGameUI({ animateMove: aRes.move });
+            gameBoardView.showFloatingText(move.uToR, move.uToC, '¡Orden de Asalto!');
+            triggerLiveEvaluation();
+          } else renderGameUI();
+        } else renderGameUI();
       } else if (move.kind === 'sovAssaultCombo') {
         const mvRes = state.engine.makeMove(move.fromR, move.fromC, move.toR, move.toC, move.promotion || null, {
           skipPostCapture: false,
@@ -2130,9 +2147,11 @@ function renderNecromancerAbilityPanel() {
   // Block 2: 5 Skills (3 + 2)
   const postOpts = state.engine.getValidNecromancerPostMoveOptions(coords.r, coords.c, state.engine.board, necro.color);
   const canDirect = isMyTurn && !isPostMove && !isMindControl && !state.engine.pendingPostCapture;
-  const summonSquares = state.engine.getNecromancerSummonSquares(coords.r, coords.c);
+  const summonSquares = state.engine.getLegalNecromancerSummonSquares(coords.r, coords.c, necro.color);
   const adjZombies = state.engine.getNecromancerAdjacentZombies(coords.r, coords.c, necro.color);
-  const hasSphereRay = ChessEngine.getAllDarkSphereRays(coords.r, coords.c, state.engine.board).length > 0;
+  const hasSphereRay = ChessEngine.getAllDarkSphereRays(coords.r, coords.c, state.engine.board).some((ray) =>
+    state.engine._doesDarkSphereResolveCheck(coords.r, coords.c, ray, necro.color)
+  );
 
   const btnExtra = document.getElementById('btn-necro-extramove');
   const btnSphere = document.getElementById('btn-necro-dark-sphere');
@@ -2210,7 +2229,7 @@ function enterNecroSummon(soulUid) {
   if (!state.engine || !coords || state.isBotThinking) return;
   const necro = state.engine.board?.[coords.r]?.[coords.c];
   if (!necro || necro.type !== 'M') return;
-  const validSquares = state.engine.getNecromancerSummonSquares(coords.r, coords.c);
+  const validSquares = state.engine.getLegalNecromancerSummonSquares(coords.r, coords.c, necro.color);
   if (validSquares.length === 0) return;
 
   soundEngine.playClick();
@@ -2250,7 +2269,8 @@ function openNecroReviveModal() {
         const coords = getActiveNecromancerCoords();
         if (!coords) return;
         const necro = state.engine.board?.[coords.r]?.[coords.c];
-        const validSquares = state.engine.getNecromancerSummonSquares(coords.r, coords.c);
+        const validSquares = state.engine.getLegalNecromancerSummonSquares(coords.r, coords.c, necro.color);
+        if (validSquares.length === 0) return;
         soundEngine.playClick();
         state.pendingFallenUid = fallen.uid;
         state.activeTargeting = { abilityId: 'necro-revive', originR: coords.r, originC: coords.c };
@@ -2545,8 +2565,17 @@ function renderSovereignAbilityPanel() {
   btnAegis.classList.toggle('is-highlighted', isPostMove && postOpts.canAegis);
   btnAegis.classList.toggle('is-aiming', state.activeTargeting?.abilityId === 'sov-aegis');
 
-  btnAssault.disabled = !(isPostMove && isMyTurn && postOpts.canAssault);
-  btnAssault.classList.toggle('is-highlighted', isPostMove && postOpts.canAssault);
+  const canAssaultInCheck =
+    isMyTurn &&
+    !isPostMove &&
+    !state.engine.pendingPostCapture &&
+    !state.engine.pendingPostMove &&
+    !state.engine.pendingMindControl &&
+    state.engine.isKingInCheck(sov.color) &&
+    postOpts.canAssault;
+
+  btnAssault.disabled = !((isPostMove && isMyTurn && postOpts.canAssault) || canAssaultInCheck);
+  btnAssault.classList.toggle('is-highlighted', (isPostMove && postOpts.canAssault) || canAssaultInCheck);
 
   btnGlory.disabled = !(canDirect && pts >= SOVEREIGN_ABILITIES.gloryOfEmpire.cost);
   btnGlory.classList.toggle('is-aiming', state.activeTargeting?.abilityId === 'sov-glory');
@@ -2561,6 +2590,14 @@ function enterSovereignSkill(skillId) {
   if (!sov || sov.type !== 'V') return;
 
   if (skillId === 'assaultOrder') {
+    if (!state.engine.pendingSovereignPostMove && state.engine.isKingInCheck(sov.color)) {
+      if (state.engine.activateSovereignCheckAssault(coords.r, coords.c)) {
+        soundEngine.playClick();
+        renderGameUI();
+        gameBoardView.showFloatingText(coords.r, coords.c, '¡Orden de Asalto! Mueve un aliado Exaltado');
+        return;
+      }
+    }
     soundEngine.playClick();
     gameBoardView.showFloatingText(coords.r, coords.c, 'Mueve un aliado Exaltado (3×3 o 2×1)');
     return;

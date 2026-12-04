@@ -496,8 +496,9 @@ export class BoardView {
             squareEl.appendChild(crown);
           }
 
-          // Universal Shield Bounce animation on attacker + shatter on defender
+          // Universal Shield Bounce animation on attacker + Knockback slide & shatter on defender
           if (meta.animateMove?.shieldBounce) {
+            const kb = meta.animateMove.knockback;
             if (meta.animateMove.fromR === r && meta.animateMove.fromC === c) {
               const toVr = this.flipped ? 7 - meta.animateMove.toR : meta.animateMove.toR;
               const toVc = this.flipped ? 7 - meta.animateMove.toC : meta.animateMove.toC;
@@ -506,6 +507,23 @@ export class BoardView {
               svg.style.setProperty('--bounce-dx', `${dx}%`);
               svg.style.setProperty('--bounce-dy', `${dy}%`);
               svg.classList.add('animate-shield-bounce');
+            } else if (kb && kb.toR === r && kb.toC === c) {
+              const fromVr = this.flipped ? 7 - kb.fromR : kb.fromR;
+              const fromVc = this.flipped ? 7 - kb.fromC : kb.fromC;
+              const dx = (fromVc - vc) * 100;
+              const dy = (fromVr - vr) * 100;
+              svg.style.transition = 'none';
+              svg.style.transform = `translate(${dx}%, ${dy}%) scale(1.06)`;
+              requestAnimationFrame(() => {
+                requestAnimationFrame(() => {
+                  svg.style.transition = 'transform 220ms cubic-bezier(0.16, 1, 0.3, 1)';
+                  svg.style.transform = 'translate(0, 0) scale(1)';
+                });
+              });
+              const fx = document.createElement('div');
+              fx.className = 'ability-fx fx-shield-break';
+              squareEl.appendChild(fx);
+              setTimeout(() => fx.remove(), 550);
             } else if (meta.animateMove.toR === r && meta.animateMove.toC === c) {
               const fx = document.createElement('div');
               fx.className = 'ability-fx fx-shield-break';
@@ -531,12 +549,29 @@ export class BoardView {
           squareEl.appendChild(svg);
         }
 
-        // Legal move indicators (dot or capture ring)
+        // Legal move indicators (dot, capture ring, or shield hit / knockback ring)
         const legalMove = this.legalTargets.find((m) => m.toR === r && m.toC === c);
         if (legalMove) {
           const indicator = document.createElement('span');
-          indicator.className = legalMove.capture ? 'legal-ring' : 'legal-dot';
-          squareEl.appendChild(indicator);
+          if (legalMove.shieldHit) {
+            indicator.className = legalMove.willKnockback
+              ? 'legal-ring is-shield-knockback'
+              : 'legal-ring is-shield-hit';
+            indicator.title = legalMove.willKnockback
+              ? 'Impacto de Escudo + Knockback (empuja 1 casilla)'
+              : 'Impacto de Escudo (casilla trasera ocupada)';
+            squareEl.appendChild(indicator);
+            if (legalMove.willKnockback) {
+              const kbTag = document.createElement('span');
+              kbTag.className = 'knockback-hint-badge';
+              kbTag.textContent = '⇥';
+              kbTag.title = 'Knockback: empuja 1 casilla hacia atrás';
+              squareEl.appendChild(kbTag);
+            }
+          } else {
+            indicator.className = legalMove.capture ? 'legal-ring' : 'legal-dot';
+            squareEl.appendChild(indicator);
+          }
         }
 
         boardEl.appendChild(squareEl);

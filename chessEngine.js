@@ -1606,6 +1606,45 @@ export class ChessEngine {
     );
   }
 
+  getLegalNecromancerSummonSquares(r, c, color = this.turn, board = this.board) {
+    const base = this.getNecromancerSummonSquares(r, c, board);
+    if (!this.isKingInCheck(color, board)) return base;
+    return base.filter((sq) => {
+      const sim = cloneBoard(board);
+      sim[sq.r][sq.c] = { id: 'sim_blocker', type: 'P', color, hasMoved: true, state: { isZombie: true } };
+      return !this.isKingInCheck(color, sim);
+    });
+  }
+
+  _doesDarkSphereResolveCheck(necroR, necroC, ray, color, board = this.board) {
+    if (!ray || !ray.impact || !ray.hitPiece) return false;
+    const { r: ir, c: ic } = ray.impact;
+    const victim = board[ir]?.[ic];
+    if (!victim || PIECE_REGISTRY[victim.type]?.isRoyal) return false;
+
+    // Unshielded: destroying the piece resolves check if King is no longer in check
+    if (this.getPieceShieldHp(victim) <= 0) {
+      const sim = cloneBoard(board);
+      sim[ir][ic] = null;
+      return !this.isKingInCheck(color, sim);
+    }
+
+    // Shielded: breaks shield & triggers Mind Control; valid if at least 1 Mind Control move resolves check
+    if (!this.isKingInCheck(color, board)) return true;
+    const origColor = victim.color;
+    const pseudo = this._getPseudoMoves(ir, ic, board);
+    for (const move of pseudo) {
+      if (move.isCastle) continue;
+      const dest = board[move.toR]?.[move.toC];
+      if (dest && (dest.color === origColor || PIECE_REGISTRY[dest.type]?.isRoyal)) continue;
+      const sim = this._simulateMove(move, board, false);
+      if (!this.isKingInCheck(color, sim)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   getNecromancerAdjacentZombies(r, c, color, board = this.board) {
     return ChessEngine.getKnightJumpSquares(r, c).filter((sq) => {
       const p = board[sq.r][sq.c];
@@ -1883,9 +1922,39 @@ export class ChessEngine {
           if (magic >= NECROMANCER_ABILITIES.darkSphere.cost) {
             const rays = ChessEngine.getAllDarkSphereRays(r, c, board);
             for (const ray of rays) {
-              if (this._doesAbilityResolveCheck(board, color, [ray.impact])) {
+              if (this._doesDarkSphereResolveCheck(r, c, ray, color, board)) {
                 results.push({ pieceR: r, pieceC: c, abilityId: 'necro-dark-sphere', target: ray.dir, area: [ray.impact] });
               }
+            }
+          }
+          // Invocación (Soul Vault) blocking check
+          const vault = this.soulVault?.[color] || [];
+          const affordableSoul = vault.find((s) => s.cost <= magic);
+          if (affordableSoul) {
+            const summonSqs = this.getLegalNecromancerSummonSquares(r, c, color, board);
+            if (summonSqs.length > 0) {
+              results.push({
+                pieceR: r,
+                pieceC: c,
+                abilityId: 'necro-summon',
+                target: summonSqs[0],
+                soulUid: affordableSoul.uid,
+                area: [summonSqs[0]],
+              });
+            }
+          }
+          // Revive (Cementerio) blocking check
+          if (magic >= NECROMANCER_ABILITIES.revive.cost && this.fallenPieces.length > 0) {
+            const reviveSqs = this.getLegalNecromancerSummonSquares(r, c, color, board);
+            if (reviveSqs.length > 0) {
+              results.push({
+                pieceR: r,
+                pieceC: c,
+                abilityId: 'necro-revive',
+                target: reviveSqs[0],
+                fallenUid: this.fallenPieces[0].uid,
+                area: [reviveSqs[0]],
+              });
             }
           }
           if (magic >= NECROMANCER_ABILITIES.launch.cost) {
@@ -1903,6 +1972,24 @@ export class ChessEngine {
                   });
                 }
               }
+            }
+          }
+          continue;
+        }
+
+        // El Soberano: Orden de Asalto (10 PTS) can save the King from check via an Exalted ally
+        if (p.type === 'V') {
+          const pts = Number(p.state?.authority) || 0;
+          if (pts >= SOVEREIGN_ABILITIES.assaultOrder.cost) {
+            const assaultUnits = this.getSovereignAssaultUnits(r, c, color, board);
+            if (assaultUnits.length > 0) {
+              results.push({
+                pieceR: r,
+                pieceC: c,
+                abilityId: 'sov-assault',
+                target: assaultUnits[0],
+                area: [{ r: assaultUnits[0].r, c: assaultUnits[0].c }],
+              });
             }
           }
           continue;
@@ -2767,19 +2854,40 @@ export class ChessEngine {
     return moves;
   }
 
+  getShieldKnockbackSquare(fromR, fromC, targetR, targetC, board = this.board) {
+    const stepR = Math.sign(targetR - fromR);
+    const stepC = Math.sign(targetC - fromC);
+    if (stepR === 0 && stepC === 0) return null;
+    const pushR = targetR + stepR;
+    const pushC = targetC + stepC;
+    if (!inBounds(pushR, pushC)) return null;
+    if (board[pushR][pushC]) return null;
+    const pushSq = coordsToSquare(pushR, pushC);
+    const hasHazard = this.tileEffects.some(
+      (eff) => eff.square === pushSq && (eff.type === 'fire' || eff.type === 'blocked' || eff.type === 'hazard')
+    );
+    if (hasHazard) return null;
+    return { r: pushR, c: pushC };
+  }
+
   _simulateMove(move, board = this.board, allowShieldBypass = false) {
     const next = cloneBoard(board);
     const piece = next[move.fromR][move.fromC];
     const target = next[move.toR][move.toC];
 
-    // Universal shield passive: absorbs capture & bounces attacker back UNLESS
-    // attacker is Royal (King / Swift King) or last-resort mate bypass is active.
+    // Universal shield passive: absorbs capture, bounces attacker back & applies 1-square Knockback
+    // UNLESS attacker is Royal (King / Swift King) or last-resort mate bypass is active.
     if (
       target &&
       this.isShieldEffectiveAgainstCapture(move.toR, move.toC, next, this.tileEffects, allowShieldBypass, piece)
     ) {
       this.decrementPieceShield(target);
       piece.hasMoved = true;
+      const kb = this.getShieldKnockbackSquare(move.fromR, move.fromC, move.toR, move.toC, next);
+      if (kb) {
+        next[kb.r][kb.c] = target;
+        next[move.toR][move.toC] = null;
+      }
       return next;
     }
 
@@ -2860,7 +2968,23 @@ export class ChessEngine {
     for (const move of pseudo) {
       const simulated = this._simulateMove(move, this.board, canBypass);
       if (!this.isKingInCheck(piece.color, simulated)) {
-        legal.push(move);
+        const target = move.capture && !move.isEnPassant ? this.board[move.toR]?.[move.toC] : null;
+        if (
+          target &&
+          this.isShieldEffectiveAgainstCapture(
+            move.toR,
+            move.toC,
+            this.board,
+            this.tileEffects,
+            canBypass,
+            piece
+          )
+        ) {
+          const kb = this.getShieldKnockbackSquare(r, c, move.toR, move.toC, this.board);
+          legal.push({ ...move, shieldHit: true, willKnockback: Boolean(kb), knockbackTo: kb || null });
+        } else {
+          legal.push(move);
+        }
       } else if (piece.type === 'G' && move.capture) {
         const savingCombo = this._findGojoCaptureSavingCombo(move, this.board, canBypass);
         if (savingCombo) {
@@ -2981,13 +3105,14 @@ export class ChessEngine {
       : this.board[toR][toC];
 
     let shieldBounce = false;
+    let knockback = null;
     let gojoEnergyGain = null;
     const resourceGains = [];
 
     const canBypassShield = this.isLastResortShieldBypassActive(moverColor, this.board);
 
-    // Universal shield passive: absorbs capture & bounces attacker back UNLESS
-    // attacker is Royal (King / Swift King) or last-resort mate bypass is active.
+    // Universal shield passive: absorbs capture, bounces attacker back & applies 1-square Knockback
+    // UNLESS attacker is Royal (King / Swift King) or last-resort mate bypass is active.
     if (
       capturedPiece &&
       this.isShieldEffectiveAgainstCapture(
@@ -3002,7 +3127,15 @@ export class ChessEngine {
       const remHp = this.decrementPieceShield(capturedPiece);
       movingPiece.hasMoved = true;
       shieldBounce = true;
-      san += remHp > 0 ? `[Escudo ${remHp}/${capturedPiece.state?.shieldMaxHp || 2}]` : '[Escudo]';
+      const kb = this.getShieldKnockbackSquare(fromR, fromC, toR, toC, this.board);
+      if (kb) {
+        this.board[kb.r][kb.c] = capturedPiece;
+        this.board[toR][toC] = null;
+        knockback = { fromR: toR, fromC: toC, toR: kb.r, toC: kb.c };
+        san += remHp > 0 ? `[Escudo ${remHp}/${capturedPiece.state?.shieldMaxHp || 2}→${coordsToSquare(kb.r, kb.c)}]` : `[Escudo→${coordsToSquare(kb.r, kb.c)}]`;
+      } else {
+        san += remHp > 0 ? `[Escudo ${remHp}/${capturedPiece.state?.shieldMaxHp || 2}]` : '[Escudo]';
+      }
     } else {
       // Hook: onBeforeCaptured (allows custom pieces to modify/react before capture)
       if (capturedPiece) {
@@ -3311,6 +3444,7 @@ export class ChessEngine {
       san,
       capture: Boolean(capturedPiece) && !shieldBounce,
       shieldBounce,
+      knockback,
       isCastle: chosen.isCastle || null,
       promotion: chosen.promotion || null,
       inCheck,
@@ -3764,6 +3898,11 @@ export class ChessEngine {
       this.decrementPieceShield(captured);
       zombie.hasMoved = true;
       shieldBounce = true;
+      const kb = this.getShieldKnockbackSquare(fromR, fromC, toR, toC, this.board);
+      if (kb) {
+        this.board[kb.r][kb.c] = captured;
+        this.board[toR][toC] = null;
+      }
     } else {
       this.board[fromR][fromC] = null;
       if (chosen.isEnPassant) this.board[fromR][toC] = null;
@@ -3988,7 +4127,9 @@ export class ChessEngine {
 
     // Case A: Shielded target -> shatter ALL shield HP (to 0) and open Mind Control subphase
     if (victimHp > 0) {
-      // Check safety if own King is in check (mind control only valid if King not in check or target move resolves it)
+      if (this.isKingInCheck(moverColor, this.board) && !this._doesDarkSphereResolveCheck(necroR, necroC, traced, moverColor, this.board)) {
+        return { ok: false, error: 'Ese objetivo no puede sacar a tu Rey del jaque mediante Control Mental.' };
+      }
       necro.state.magic = Math.max(0, magic - cost);
       victim.state.shield = false;
       if ('shieldHp' in victim.state) victim.state.shieldHp = 0;
@@ -4129,6 +4270,11 @@ export class ChessEngine {
       this.decrementPieceShield(captured);
       piece.hasMoved = true;
       shieldBounce = true;
+      const kb = this.getShieldKnockbackSquare(fromR, fromC, toR, toC, this.board);
+      if (kb) {
+        this.board[kb.r][kb.c] = captured;
+        this.board[toR][toC] = null;
+      }
     } else {
       this.board[fromR][fromC] = null;
       if (chosen.isEnPassant) this.board[fromR][toC] = null;
@@ -4259,8 +4405,31 @@ export class ChessEngine {
      El Soberano Active Abilities (Ascensión, Égida Real, Orden de Asalto, Gloria)
      ======================================================================== */
 
+  activateSovereignCheckAssault(sovR, sovC) {
+    if (this.status !== 'playing' || this.pendingSovereignPostMove) return false;
+    const sov = this.board[sovR]?.[sovC];
+    if (!sov || sov.type !== 'V' || sov.color !== this.turn) return false;
+    if (!this.isKingInCheck(sov.color, this.board)) return false;
+    const pts = Number(sov.state?.authority) || 0;
+    if (pts < SOVEREIGN_ABILITIES.assaultOrder.cost) return false;
+    const units = this.getSovereignAssaultUnits(sovR, sovC, sov.color, this.board);
+    if (units.length === 0) return false;
+    this.pendingSovereignPostMove = {
+      r: sovR,
+      c: sovC,
+      pieceId: sov.id,
+      color: sov.color,
+      isCheckEscape: true,
+    };
+    return true;
+  }
+
   finishSovereignPostMoveTurn() {
     if (!this.pendingSovereignPostMove) return { ok: false };
+    if (this.pendingSovereignPostMove.isCheckEscape) {
+      this.pendingSovereignPostMove = null;
+      return { ok: true, cancelled: true, status: this.status };
+    }
     const moverColor = this.pendingSovereignPostMove.color;
     this.pendingSovereignPostMove = null;
 
@@ -4466,6 +4635,11 @@ export class ChessEngine {
       this.decrementPieceShield(captured);
       unit.hasMoved = true;
       shieldBounce = true;
+      const kb = this.getShieldKnockbackSquare(fromR, fromC, toR, toC, this.board);
+      if (kb) {
+        this.board[kb.r][kb.c] = captured;
+        this.board[toR][toC] = null;
+      }
     } else {
       this.board[fromR][fromC] = null;
       if (chosen.isEnPassant) this.board[fromR][toC] = null;

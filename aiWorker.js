@@ -611,16 +611,49 @@ function getActionKey(action) {
     const m = action.move;
     return `sas:${m.fromR}${m.fromC}${m.toR}${m.toC}:${action.uFromR}${action.uFromC}${action.uToR}${action.uToC}`;
   }
+  if (action.kind === 'sovDirectAssault') {
+    return `sda:${action.pieceR}${action.pieceC}:${action.uFromR}${action.uFromC}${action.uToR}${action.uToC}`;
+  }
   const t = action.target || {};
   return `s:${action.pieceR}${action.pieceC}:${action.abilityId}:${t.dr ?? t.r ?? 0},${t.dc ?? t.c ?? 0}`;
 }
 
 function generateSmartSovereignActions(engine, inCheck) {
-  if (inCheck) return [];
   const color = engine.turn;
   const enemy = oppositeColor(color);
   const board = engine.board;
   const actions = [];
+
+  if (inCheck) {
+    // Check-escape via Orden de Asalto (10 PTS): command an Exalted ally to capture checker or block check
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const p = board[r][c];
+        if (!p || p.color !== color || p.type !== 'V') continue;
+        const pts = Number(p.state?.authority) || 0;
+        if (pts < SOVEREIGN_ABILITIES.assaultOrder.cost) continue;
+        const units = engine.getSovereignAssaultUnits(r, c, color, board);
+        for (let i = 0; i < units.length; i++) {
+          const u = units[i];
+          for (let j = 0; j < u.moves.length; j++) {
+            const um = u.moves[j];
+            actions.push({
+              kind: 'sovDirectAssault',
+              pieceR: r,
+              pieceC: c,
+              uFromR: um.fromR,
+              uFromC: um.fromC,
+              uToR: um.toR,
+              uToC: um.toC,
+              uPromo: um.promotion || null,
+              orderScore: 3400 + (um.capture ? getAiValue(board[um.toR]?.[um.toC]?.type) : 0),
+            });
+          }
+        }
+      }
+    }
+    return actions;
+  }
 
   for (let r = 0; r < 8; r++) {
     for (let c = 0; c < 8; c++) {
@@ -882,7 +915,7 @@ function generateSmartNecromancerActions(engine, inCheck, abilitySkill) {
       if (!p || p.color !== color || p.type !== 'M') continue;
       const magic = Number(p.state?.magic) || 0;
       const hp = engine.getPieceShieldHp(p);
-      const summonSquares = engine.getNecromancerSummonSquares(r, c, board);
+      const summonSquares = engine.getLegalNecromancerSummonSquares(r, c, color, board);
 
       // 1. Magic Shield (10 PTS) when shield < 2 HP and threatened (or broken)
       if (
@@ -910,8 +943,7 @@ function generateSmartNecromancerActions(engine, inCheck, abilitySkill) {
           const victim = ray.hitPiece;
           if (!victim || victim.color === color) continue;
           const vHp = engine.getPieceShieldHp(victim);
-          if (inCheck && vHp > 0) continue;
-          if (inCheck && !engine._doesAbilityResolveCheck(board, color, [ray.impact])) continue;
+          if (inCheck && !engine._doesDarkSphereResolveCheck(r, c, ray, color, board)) continue;
 
           const vVal = getAiValue(victim.type);
           const isShieldedSuper = vHp > 0 && PIECE_REGISTRY[victim.type]?.category === 'super';
@@ -1423,6 +1455,21 @@ function applySearchAction(engine, action) {
     }
     return 2;
   }
+  if (action.kind === 'sovDirectAssault') {
+    if (!engine.activateSovereignCheckAssault(action.pieceR, action.pieceC)) return 0;
+    const res = engine.executeSovereignAssaultOrder(
+      action.uFromR,
+      action.uFromC,
+      action.uToR,
+      action.uToC,
+      action.uPromo || null
+    );
+    if (!res) {
+      engine.pendingSovereignPostMove = null;
+      return 0;
+    }
+    return 1;
+  }
   if (action.kind === 'sovAssaultCombo') {
     const m = action.move;
     const res1 = engine.makeMove(m.fromR, m.fromC, m.toR, m.toC, m.promotion || null, {
@@ -1725,6 +1772,18 @@ function serializeActionToBestMove(act) {
       promotion: act.move.promotion || null,
       targetR: act.targetR,
       targetC: act.targetC,
+    };
+  }
+  if (act.kind === 'sovDirectAssault') {
+    return {
+      kind: 'sovDirectAssault',
+      pieceR: act.pieceR,
+      pieceC: act.pieceC,
+      uFromR: act.uFromR,
+      uFromC: act.uFromC,
+      uToR: act.uToR,
+      uToC: act.uToC,
+      uPromo: act.uPromo || null,
     };
   }
   if (act.kind === 'sovAssaultCombo') {
