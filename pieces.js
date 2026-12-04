@@ -101,11 +101,11 @@ export const ANOMALY_SCENARIOS = [
     name: 'Monstruo Tímido',
     subtitle: 'Reactivo a la Visión',
     shortDesc:
-      'Permanece inmóvil hasta que una pieza lo apunta; entonces entra en pánico, chilla y embosca en cadena hasta 3 observadoras.',
+      'Permanece inmóvil hasta que una pieza lo apunta; entonces elige completamente al azar entre todas las observadoras y encadena hasta 3 bajas.',
     summary:
-      'Permanece inmóvil hasta que una pieza lo apunta; entonces entra en pánico, chilla y embosca en cadena hasta 3 observadoras.',
+      'Permanece inmóvil hasta que una pieza lo apunta; entonces elige completamente al azar entre todas las observadoras y encadena hasta 3 bajas.',
     rules:
-      'Inmóvil mientras nadie apunte a su casilla. Al activarse, detecta todas las piezas con ataque o línea de visión directa hacia él (Peones en diagonal, Caballos en L, Reyes adyacentes y deslizantes sin bloqueo). Chilla y embosca instantáneamente a la observadora de mayor valor, encadenando hasta 3 bajas seguidas.',
+      'Inmóvil mientras nadie apunte a su casilla. Al activarse, detecta todas las piezas con ataque o línea de visión directa hacia él (Peones en diagonal, Caballos en L, Reyes adyacentes y deslizantes sin bloqueo). Elige completamente al azar a una de las observadoras y la embosca, encadenando hasta 3 bajas seguidas.',
   },
   {
     id: 'anomaly_fracture',
@@ -917,9 +917,9 @@ export const PIECE_REGISTRY = {
     hasShield: false,
     abilities: [],
     fenChar: 'x',
-    movementSummary: 'Reactivo a la Visión · Embosca observadoras en cadena (máx. 3)',
+    movementSummary: 'Reactivo a la Visión · Elige al azar entre observadoras (máx. 3 en cadena)',
     description:
-      'Entidad neutral e invulnerable (bloquea casilla, líneas y enroques). Inmóvil mientras ninguna pieza lo apunte. Si una o más piezas tienen ataque o línea de visión directa sobre su casilla al activarse, chilla y embosca a la observadora de mayor valor, encadenando hasta 3 bajas seguidas.',
+      'Entidad neutral e invulnerable (bloquea casilla, líneas y enroques). Inmóvil mientras ninguna pieza lo apunte. Si una o más piezas tienen ataque o línea de visión directa sobre su casilla al activarse, elige completamente al azar entre todas las observadoras (incluidos Reyes) y las embosca en cadena hasta 3 bajas seguidas.',
     hooks: { onBeforeCaptured: null, onKill: null, onTurnStart: null, onTurnEnd: null },
     comicSvg: `
       <!-- Emaciated pale torso & bony shoulders emerging from bottom -->

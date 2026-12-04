@@ -3743,15 +3743,11 @@ export class ChessEngine {
         }
         if (observers.length === 0) break;
 
-        let maxVal = -1;
-        for (const obs of observers) {
-          if (obs.value > maxVal) maxVal = obs.value;
-        }
-        const top = observers.filter((o) => o.value === maxVal);
+        // Uniform random selection among ALL observing pieces (both sides, including Kings)
         const pick =
-          deterministic || top.length === 1
-            ? top[0]
-            : top[Math.floor(Math.random() * top.length)];
+          deterministic || observers.length === 1
+            ? observers[0]
+            : observers[Math.floor(Math.random() * observers.length)];
 
         const fromR = st.r;
         const fromC = st.c;

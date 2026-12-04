@@ -661,8 +661,7 @@ function evaluateAnomalyTactics(engine, wKing, bKing) {
       }
     }
   } else if (st.type === 'anomaly_sight') {
-    // 2. Reactiva a la Línea de Visión: detect all observers aiming at (ar, ac)
-    let maxVal = -1;
+    // 2. Monstruo Tímido (SCP-096): uniform random selection among ALL observing pieces
     const observers = [];
     for (let r = 0; r < 8; r++) {
       const row = board[r];
@@ -670,21 +669,20 @@ function evaluateAnomalyTactics(engine, wKing, bKing) {
         const p = row[c];
         if (!p || p.color === 'neutral' || p.invulnerable) continue;
         if (engine.isPieceAttackingSquare(r, c, ar, ac, board, engine.tileEffects)) {
-          const val = engine._getAnomalyClassicValue(p.type);
-          observers.push({ p, val });
-          if (val > maxVal) maxVal = val;
+          observers.push(p);
         }
       }
     }
 
     if (observers.length > 0) {
-      // Highest-value observers are immediate targets for SCP-096's jump
+      // Expected risk per observer under uniform probability (1 / N), with extra weight for Kings
+      const prob = 1 / observers.length;
       for (let i = 0; i < observers.length; i++) {
-        const obs = observers[i];
-        const isRoyal = Boolean(PIECE_REGISTRY[obs.p.type]?.isRoyal);
-        const basePen = isRoyal ? 2200 : Math.max(480, Math.round(getAiValue(obs.p.type) * 1.1));
-        const pen = obs.val === maxVal ? basePen : Math.round(basePen * 0.45);
-        delta += obs.p.color === 'w' ? -pen : pen;
+        const p = observers[i];
+        const isRoyal = Boolean(PIECE_REGISTRY[p.type]?.isRoyal);
+        const basePen = isRoyal ? 2400 : Math.max(480, Math.round(getAiValue(p.type) * 1.1));
+        const pen = Math.round(basePen * (isRoyal ? Math.max(0.6, prob) : prob));
+        delta += p.color === 'w' ? -pen : pen;
       }
     }
   } else if (st.type === 'anomaly_fracture') {

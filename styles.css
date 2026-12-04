@@ -4785,10 +4785,21 @@ body {
   }
 }
 
-/* <= 900px: Single-column layout, board stays beside vertical eval-bar with explicit --board-size */
+/* <= 900px: Full-screen square board (100dvh), hide eval-bar, scroll down for sidebar/controls */
 @media (max-width: 900px) {
   :root {
-    --board-size: min(calc(100vw - 56px), calc(100dvh - 220px), 520px);
+    --board-size: min(calc(100vw - 12px), calc(100dvh - 110px));
+  }
+
+  body.is-in-game {
+    overflow-y: auto !important;
+    height: auto !important;
+  }
+
+  #view-game.view.is-active {
+    height: auto !important;
+    min-height: 100dvh;
+    overflow-y: auto !important;
   }
 
   .game-layout,
@@ -4800,7 +4811,27 @@ body {
 
   .game-layout {
     max-width: 100%;
-    padding: 8px 8px 16px;
+    padding: 0 0 24px !important;
+    overflow: visible !important;
+    height: auto !important;
+  }
+
+  /* Hide evaluation bar completely on mobile/narrow screens so the board takes full width */
+  .game-layout .eval-bar-wrap,
+  .eval-bar-wrap {
+    display: none !important;
+  }
+
+  /* First screen (100dvh): full-bleed centered square chessboard */
+  .board-stage {
+    width: 100%;
+    min-height: calc(100dvh - 54px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 6px !important;
+    gap: 8px;
   }
 
   .board-and-eval-row {
@@ -4808,8 +4839,40 @@ body {
     flex-direction: row;
     align-items: center;
     justify-content: center;
-    gap: 8px;
+    gap: 0;
     width: 100%;
+  }
+
+  #game-board-container.game-board-frame {
+    width: var(--board-size) !important;
+    height: var(--board-size) !important;
+    flex: 0 0 var(--board-size);
+    margin: 0 auto;
+  }
+
+  /* Sidebar / controls accessible below by scrolling down */
+  .game-sidebar {
+    width: 100%;
+    max-width: 600px;
+    margin: 0 auto;
+    padding: 12px 12px 28px !important;
+    overflow: visible !important;
+    height: auto !important;
+    flex: 0 0 auto !important;
+  }
+
+  .game-sidebar > .status-banner,
+  .game-sidebar > .history-toolbar,
+  .game-sidebar > .move-list-box,
+  .game-sidebar > .game-action-row,
+  .game-sidebar > .match-summary-box,
+  .game-sidebar > .sidebar-actions {
+    display: flex !important;
+  }
+
+  .game-sidebar > .move-list-box {
+    display: block !important;
+    max-height: 220px;
   }
 
   .party-header {
