@@ -21,8 +21,8 @@ export const RPG_PLAYER_BASE = {
 };
 
 /**
- * 6 Standard RPG Enemies with exact HP, attack cadences, knockback resistance,
- * fixed 0.20s travel time, and distinct 0.60s-0.70s telegraph visual styles.
+ * 6 Standard RPG Enemies with exact HP, attack cadences, fixed 0.20s travel time,
+ * and distinct 0.60s-0.70s telegraph visual styles.
  */
 export const RPG_ENEMIES = {
   vanguard_pawn: {
@@ -34,7 +34,6 @@ export const RPG_ENEMIES = {
     cadenceSec: 2.8,
     telegraphSec: 0.65,
     travelSec: 0.2,
-    knockbackResist: 0,
     pattern: 'pawn_step',
     telegraphStyle: 'pawn',
     summary: '1 HP · Paso frontal/diagonal hacia el jugador · cada 2.8 s',
@@ -48,7 +47,6 @@ export const RPG_ENEMIES = {
     cadenceSec: 2.2,
     telegraphSec: 0.65,
     travelSec: 0.2,
-    knockbackResist: 0,
     pattern: 'knight_l',
     telegraphStyle: 'knight',
     summary: '2 HP · Salto en L sobre piezas · cada 2.2 s',
@@ -62,7 +60,6 @@ export const RPG_ENEMIES = {
     cadenceSec: 2.5,
     telegraphSec: 0.68,
     travelSec: 0.2,
-    knockbackResist: 0,
     pattern: 'rook_line',
     telegraphStyle: 'rook',
     summary: '2 HP · Línea recta ortogonal · cada 2.5 s',
@@ -76,7 +73,6 @@ export const RPG_ENEMIES = {
     cadenceSec: 2.3,
     telegraphSec: 0.68,
     travelSec: 0.2,
-    knockbackResist: 0,
     pattern: 'bishop_diag',
     telegraphStyle: 'bishop',
     summary: '2 HP · Línea recta diagonal sin saltar · cada 2.3 s',
@@ -104,7 +100,6 @@ export const RPG_ENEMIES = {
     cadenceSec: 1.9,
     telegraphSec: 0.62,
     travelSec: 0.2,
-    knockbackResist: 0,
     pattern: 'griffin_alt',
     telegraphStyle: 'griffin',
     summary: '3 HP · Alterna salto de Caballo (2×1) y Camello (3×1) · cada 1.9 s',
@@ -977,7 +972,7 @@ export const RPG_UPGRADE_NODES = [
     baseCost: 3,
     costStep: 2,
     effect: { knockback: 1 },
-    desc: '+1 casilla de Knockback por rango al golpear enemigos.',
+    desc: '+1 casilla de Knockback por rango al golpear enemigos estándar.',
   },
   {
     id: 'atk_2',
@@ -994,8 +989,8 @@ export const RPG_UPGRADE_NODES = [
     desc: '+3 ATK permanente por rango para atravesar Bosses avanzados.',
   },
   {
-    id: 'boss_stagger',
-    name: 'Rompe-Titanes',
+    id: 'combo_master',
+    name: 'Maestría de Combo',
     branch: 'power',
     icon: '💥',
     x: 16,
@@ -1004,8 +999,8 @@ export const RPG_UPGRADE_NODES = [
     maxRank: 1,
     baseCost: 8,
     costStep: 0,
-    effect: { bossStagger: true },
-    desc: 'Permite aplicar Knockback y Stagger (+0.45 s de aturdimiento) al golpear a los Bosses.',
+    effect: { comboCharges: 1, comboWindowDelta: 0.5 },
+    desc: '+1 carga de Combo adicional y +0.50 s de ventana para encadenar golpes devastadores.',
   },
 
   // Branch 2: Agilidad, Combo y Patrones (Top-Right, Cyan)
@@ -1193,8 +1188,8 @@ export const RPG_SHOP_ITEMS = [
     biomeIndex: 1,
     price: 50,
     icon: '💍',
-    stats: { comboWindowDelta: 0.35, knockback: 1 },
-    summary: '+0.35 s Ventana Combo · +1 KB',
+    stats: { comboWindowDelta: 0.35, cooldownDelta: -0.06 },
+    summary: '+0.35 s Ventana Combo · -0.06 s CD',
   },
   {
     id: 'field_relic',
@@ -1215,8 +1210,8 @@ export const RPG_SHOP_ITEMS = [
     biomeIndex: 2,
     price: 140,
     icon: '⚔️',
-    stats: { atk: 6, knockback: 1 },
-    summary: '+6 ATK · +1 KB',
+    stats: { atk: 7, cooldownDelta: -0.05 },
+    summary: '+7 ATK · -0.05 s Cooldown',
   },
   {
     id: 'desert_cuirass',
@@ -1257,8 +1252,8 @@ export const RPG_SHOP_ITEMS = [
     biomeIndex: 3,
     price: 340,
     icon: '❄️',
-    stats: { atk: 18, knockback: 1 },
-    summary: '+18 ATK · +1 KB',
+    stats: { atk: 20, comboWindowDelta: 0.4 },
+    summary: '+20 ATK · +0.40 s Ventana Combo',
   },
   {
     id: 'snow_aegis',
@@ -1287,8 +1282,8 @@ export const RPG_SHOP_ITEMS = [
     biomeIndex: 3,
     price: 450,
     icon: '👑',
-    stats: { maxHp: 5, atk: 15, bossStagger: true },
-    summary: '+5 HP · +15 ATK · Stagger a Bosses',
+    stats: { maxHp: 6, atk: 18, comboCharges: 1 },
+    summary: '+6 HP · +18 ATK · +1 Carga Combo',
   },
 ];
 
@@ -1348,7 +1343,6 @@ export function computeRpgPlayerStats(save) {
     ...RPG_PLAYER_BASE,
     orthoRange: 1,
     diagRange: 1,
-    bossStagger: false,
     iceImmune: false,
   };
 
@@ -1364,7 +1358,6 @@ export function computeRpgPlayerStats(save) {
     if (eff.comboWindowDelta) out.comboWindowSec += eff.comboWindowDelta * mult;
     if (eff.orthoRange) out.orthoRange = Math.max(out.orthoRange, eff.orthoRange);
     if (eff.diagRange) out.diagRange = Math.max(out.diagRange, eff.diagRange);
-    if (eff.bossStagger) out.bossStagger = true;
     if (eff.iceImmune) out.iceImmune = true;
   };
 
@@ -1391,5 +1384,18 @@ export function computeRpgPlayerStats(save) {
   out.comboWindowSec = Number(Math.max(0.8, Math.min(5.0, out.comboWindowSec)).toFixed(2));
 
   return out;
+}
+
+/**
+ * Cumulative Standard Enemy Scaling based on Sub-Bosses & Bosses cleared prior to this level:
+ * - Every 5 levels (5, 10, 15, 20, 25, 30...) adds +100% base HP and speeds up attack cadence by 5%.
+ */
+export function getEnemyScalingForLevel(levelNumber) {
+  const bossesCleared = Math.max(0, Math.floor((Math.max(1, Number(levelNumber) || 1) - 1) / 5));
+  return {
+    bossesCleared,
+    hpMultiplier: 1 + bossesCleared,
+    cadenceMultiplier: Math.pow(0.95, bossesCleared),
+  };
 }
 

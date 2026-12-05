@@ -13,6 +13,7 @@
 
 import {
   RPG_PLAYER_BASE,
+  getEnemyScalingForLevel,
   getRpgArenaPreset,
   getRpgBiomeDef,
   getRpgBossDef,
@@ -89,11 +90,14 @@ export class RpgEngine {
     this.currentLevel = levelDef;
     this.biomeId = levelDef.biomeId;
     const statsOverride = playerStatsOverride ? { ...playerStatsOverride } : this.playerOverrides;
+    const scaling = getEnemyScalingForLevel(levelDef.level);
+    this.enemyScaling = scaling;
     this._setupEncounter({
       playerStart: levelDef.playerStart,
       spawns: levelDef.spawns,
       bossId: levelDef.bossId,
       statsOverride,
+      scaling,
     });
     this.onEvent({ type: 'levelLoaded', level: levelDef.level, biomeId: levelDef.biomeId, hasBoss: Boolean(this.boss) });
   }
@@ -105,16 +109,19 @@ export class RpgEngine {
     this.currentLevel = null;
     const bDef = preset.bossId ? getRpgBossDef(preset.bossId) : null;
     this.biomeId = bDef ? bDef.biomeId : 'field';
+    const scaling = { bossesCleared: 0, hpMultiplier: 1, cadenceMultiplier: 1 };
+    this.enemyScaling = scaling;
     this._setupEncounter({
       playerStart: preset.playerStart,
       spawns: preset.spawns,
       bossId: preset.bossId || null,
       statsOverride: { ...(preset.testPlayerStats || {}), ...this.playerOverrides },
+      scaling,
     });
     this.onEvent({ type: 'arenaLoaded', arenaId: preset.id, hasBoss: Boolean(this.boss) });
   }
 
-  _setupEncounter({ playerStart, spawns = [], bossId = null, statsOverride = {} }) {
+  _setupEncounter({ playerStart, spawns = [], bossId = null, statsOverride = {}, scaling = null }) {
     this.status = 'playing';
     this.elapsedSec = 0;
     this.kills = 0;
@@ -123,6 +130,7 @@ export class RpgEngine {
     this.iceBlocks = [];
     this.boss = null;
 
+    const effScaling = scaling || { bossesCleared: 0, hpMultiplier: 1, cadenceMultiplier: 1 };
     const stats = {
       ...RPG_PLAYER_BASE,
       ...statsOverride,
@@ -135,7 +143,7 @@ export class RpgEngine {
       hp: stats.maxHp,
       maxHp: stats.maxHp,
       atk: stats.atk,
-      knockback: stats.knockback,
+      knockback: Math.max(1, Number(stats.knockback) || RPG_PLAYER_BASE.knockback),
       cooldownSec: Math.max(0.25, Number(stats.cooldownSec) || RPG_PLAYER_BASE.cooldownSec),
       cooldownTimer: 0,
       comboCharges: stats.comboCharges,
@@ -149,7 +157,6 @@ export class RpgEngine {
       hurtInvulnSec: stats.hurtInvulnSec,
       orthoRange: Number(stats.orthoRange) >= 2 ? 2 : 1,
       diagRange: Number(stats.diagRange) >= 2 ? 2 : 1,
-      bossStagger: Boolean(stats.bossStagger),
       iceImmune: Boolean(stats.iceImmune),
       invulnTimer: 0,
       moveAnim: null,
@@ -159,14 +166,18 @@ export class RpgEngine {
     this.enemies = [];
     const usedSquares = new Set([`${this.player.r},${this.player.c}`]);
 
-    spawns.forEach((sp, idx) => {
+    spawns.forEach((sp) => {
       if (!inBounds(sp.r, sp.c)) return;
       const key = `${sp.r},${sp.c}`;
       if (usedSquares.has(key)) return;
       usedSquares.add(key);
 
       const def = getRpgEnemyDef(sp.id);
-      const initialDelay = Math.max(0.55, def.cadenceSec * (0.45 + (idx % 4) * 0.16));
+      const scaledHp = Math.max(1, Math.round(def.hp * effScaling.hpMultiplier));
+      const scaledCadence = Number(Math.max(0.65, def.cadenceSec * effScaling.cadenceMultiplier).toFixed(3));
+      // Randomized initial desynchronization between 0.3s and 100% of effective attack cadence
+      const initialDelay = 0.3 + Math.random() * Math.max(0.2, scaledCadence - 0.3);
+
       this.enemies.push({
         uid: `e_${this._uidSeq++}`,
         defId: def.id,
@@ -174,12 +185,12 @@ export class RpgEngine {
         pieceType: def.pieceType,
         r: sp.r,
         c: sp.c,
-        hp: def.hp,
-        maxHp: def.hp,
+        hp: scaledHp,
+        maxHp: scaledHp,
         atk: def.atk,
-        cadenceSec: def.cadenceSec,
+        cadenceSec: scaledCadence,
         telegraphSec: def.telegraphSec,
-        travelSec: def.travelSec,
+        travelSec: def.travelSec, // strictly 0.20s fixed
         knockbackResist: def.knockbackResist || 0,
         pattern: def.pattern,
         telegraphStyle: def.telegraphStyle,
@@ -430,7 +441,7 @@ export class RpgEngine {
         return;
       }
       if (hitKind === 'body') {
-        // Exposed Boss cell: deal ATK; if player unlocked Rompe-Titanes (bossStagger), push & stagger Boss!
+        // Exposed Boss cell: deal ATK directly (no knockback/stagger), player lands cleanly for combos
         this.boss.hp = Math.max(0, this.boss.hp - p.atk);
         this.boss.hitFlashTimer = 0.2;
         p.r = toR;
@@ -443,25 +454,6 @@ export class RpgEngine {
           color: '#fde047',
           duration: 0.65,
         });
-
-        if (p.bossStagger && this.boss.hp > 0) {
-          const pushDr = Math.sign(toR - fromR);
-          const pushDc = Math.sign(toC - fromC);
-          const kbPush = Math.min(1.0, 0.45 + p.knockback * 0.15);
-          this.boss.x = Math.max(0, Math.min(8 - this.boss.width, this.boss.x + pushDc * kbPush));
-          this.boss.y = Math.max(0, Math.min(8 - this.boss.height, this.boss.y + pushDr * kbPush));
-          if (this.boss.phase === 'roam') {
-            this.boss.phaseTimer = Math.min(4.0, this.boss.phaseTimer + 0.45);
-          }
-          this._addEffect('floating_text', {
-            r: Math.max(0, toR - 1),
-            c: toC,
-            text: '¡STAGGER!',
-            color: '#f97316',
-            duration: 0.65,
-          });
-        }
-
         this.onEvent({ type: 'bossHit', boss: this.boss, dmg: p.atk, r: toR, c: toC });
 
         if (this.boss.hp <= 0) {
@@ -544,8 +536,8 @@ export class RpgEngine {
       return;
     }
 
-    // Enemy survived! Never share a square: compute straight-line Knockback
-    const effectiveKb = Math.max(0, p.knockback - (targetEnemy.knockbackResist || 0));
+    // Standard Enemy survived! Apply straight-line Knockback clamped to 0..7 (Bosses remain 100% immune)
+    const effectiveKb = Math.max(0, (p.knockback || 1) - (targetEnemy.knockbackResist || 0));
     const dr = Math.sign(toR - fromR);
     const dc = Math.sign(toC - fromC);
 
@@ -557,12 +549,12 @@ export class RpgEngine {
       if (!inBounds(nr, nc)) break;
       if (this._isSquareOccupiedByOtherEnemy(nr, nc, targetEnemy.uid)) break;
       if (this._isSquareReservedByOtherEnemy(nr, nc, targetEnemy.uid)) break;
+      if (this.iceBlocks.some((b) => b.r === nr && b.c === nc)) break;
       destR = nr;
       destC = nc;
     }
 
     if (destR !== toR || destC !== toC) {
-      // Enemy pushed back cleanly; cancel its in-progress telegraph/move and give player the square
       targetEnemy.kbAnim = {
         fromR: toR,
         fromC: toC,
@@ -596,8 +588,7 @@ export class RpgEngine {
         toC: destC,
       });
     } else {
-      // Enemy resisted knockback (e.g., Superpeón Escudado) or was pinned against edge/piece:
-      // Player rebounds back to (fromR, fromC) so two units NEVER overlap!
+      // Blocked by edge, piece, or Superpeón Escudado: player safely rebounds to origin
       p.r = fromR;
       p.c = fromC;
       this._addEffect('floating_text', {

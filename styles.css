@@ -5612,6 +5612,15 @@ body {
   background: rgba(255, 255, 255, 0.22);
 }
 
+.rpg-hp-num {
+  font-size: 0.56rem;
+  font-weight: 900;
+  font-family: var(--font-mono);
+  color: #fecaca;
+  line-height: 1;
+  padding: 0 2px;
+}
+
 .rpg-kb-shield-tag {
   position: absolute;
   top: 1px;

@@ -163,7 +163,6 @@ export class RpgView {
       `<div class="rpg-stat-pill"><span>⛓️ Combo</span><strong>${stats.comboCharges} (${stats.comboWindowSec.toFixed(1)}s)</strong></div>` +
       `<div class="rpg-stat-pill"><span>💨 Knockback</span><strong>${stats.knockback}</strong></div>` +
       `<div class="rpg-stat-pill"><span>🧭 Alcance</span><strong>${rangeLabel}</strong></div>` +
-      `<div class="rpg-stat-pill"><span>💥 Boss Stagger</span><strong>${stats.bossStagger ? 'SÍ' : 'No'}</strong></div>` +
       `<div class="rpg-stat-pill"><span>🧊 Anti-Hielo</span><strong>${stats.iceImmune ? 'SÍ' : 'No'}</strong></div>` +
       `</div>`;
     root.appendChild(statsCard);
@@ -906,11 +905,16 @@ export class RpgView {
 
       if (node.lastHp !== e.hp) {
         node.lastHp = e.hp;
-        node.hpWrapEl.replaceChildren();
-        for (let k = 0; k < e.maxHp; k++) {
-          const pip = document.createElement('span');
-          pip.className = `rpg-hp-pip ${k < e.hp ? 'is-full' : 'is-empty'}`;
-          node.hpWrapEl.appendChild(pip);
+        if (e.maxHp <= 6) {
+          node.hpWrapEl.replaceChildren();
+          for (let k = 0; k < e.maxHp; k++) {
+            const pip = document.createElement('span');
+            pip.className = `rpg-hp-pip ${k < e.hp ? 'is-full' : 'is-empty'}`;
+            node.hpWrapEl.appendChild(pip);
+          }
+        } else {
+          // Compact numeric badge for high-HP scaled enemies (+100% per Boss cleared)
+          node.hpWrapEl.innerHTML = `<span class="rpg-hp-num">${e.hp}/${e.maxHp}</span>`;
         }
       }
     }
@@ -1125,115 +1129,205 @@ export class RpgView {
     const bh = b.height * 100;
     const cx = bx + bw / 2;
     const cy = by + bh / 2;
-    const bodyOp = b.phase === 'warn' ? 0.68 : 0.95;
-    const fillMain = b.hitFlashTimer > 0
-      ? '#fef08a'
-      : b.biomeId === 'desert'
-        ? '#78350f'
-        : b.biomeId === 'snow'
-          ? '#0c4a6e'
-          : '#3f3f46';
-    const fillInner = b.hitFlashTimer > 0
-      ? '#fde047'
-      : b.biomeId === 'desert'
-        ? '#b45309'
-        : b.biomeId === 'snow'
-          ? '#0284c7'
-          : '#52525b';
-    const trim = b.warnColor;
+    const bodyOp = b.phase === 'warn' ? 0.72 : 0.98;
+    const flash = b.hitFlashTimer > 0;
+    const tSec = this.engine.elapsedSec;
 
-    const out = [];
-    out.push(`<g opacity="${bodyOp}">`);
-
-    // 1. Multi-square titanic chess chassis (supports rect or '+' cross footprint)
-    for (let i = 0; i < b.cells.length; i++) {
-      const [dr, dc] = b.cells[i];
-      const rx = bx + dc * 100;
-      const ry = by + dr * 100;
-      out.push(
-        `<rect x="${rx + 3}" y="${ry + 3}" width="94" height="94" rx="12" fill="${fillMain}" stroke="#111" stroke-width="5" />` +
-        `<rect x="${rx + 12}" y="${ry + 12}" width="76" height="76" rx="8" fill="${fillInner}" opacity="0.55" />`
-      );
-    }
-
-    // 2. Central Chess Emblem (Titanic Crown / Rook Battlements)
-    out.push(
-      `<path d="M ${cx - 44} ${cy + 26} L ${cx - 52} ${cy - 22} L ${cx - 22} ${cy - 4} L ${cx} ${cy - 36} L ${cx + 22} ${cy - 4} L ${cx + 52} ${cy - 22} L ${cx + 44} ${cy + 26} Z" fill="${trim}" stroke="#111" stroke-width="6" stroke-linejoin="round" />` +
-      `<circle cx="${cx - 18}" cy="${cy + 6}" r="7" fill="#111" />` +
-      `<circle cx="${cx + 18}" cy="${cy + 6}" r="7" fill="#111" />`
-    );
-
-    // 3. Shielded Column Visual (El Goliat Ajedrezado's left 1x3 Tower Shield)
-    if (b.bodyCollisionActive && b.shieldCells && b.shieldCells.length > 0) {
-      for (let i = 0; i < b.shieldCells.length; i++) {
-        const [dr, dc] = b.shieldCells[i];
-        const sx = bx + dc * 100;
-        const sy = by + dr * 100;
-        out.push(
-          `<rect x="${sx + 5}" y="${sy + 5}" width="90" height="90" rx="10" fill="rgba(250, 204, 21, 0.34)" stroke="#facc15" stroke-width="7" />` +
-          `<path d="M ${sx + 26} ${sy + 24} L ${sx + 74} ${sy + 24} L ${sx + 74} ${sy + 56} L ${sx + 50} ${sy + 78} L ${sx + 26} ${sy + 56} Z" fill="#eab308" stroke="#111" stroke-width="5" />`
-        );
-      }
-    }
-
-    // 4. Articulated Weapon / Arm Animation (winds up during 'warn', swings/slams during 'execute')
     const swing =
       b.phase === 'warn'
-        ? -28 * b.weaponProgress
+        ? -32 * b.weaponProgress
         : b.phase === 'execute'
-          ? -28 + 86 * easeOutCubic(b.weaponProgress)
-          : Math.sin(this.engine.elapsedSec * 2.5) * 6;
-    const armX = bx + bw - 18;
-    const armY = cy;
+          ? -32 + 96 * easeOutCubic(b.weaponProgress)
+          : Math.sin(tSec * 2.4) * 5;
+
+    const defs = `
+      <defs>
+        <linearGradient id="rpg-stone-g" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#71717a"/><stop offset="50%" stop-color="#3f3f46"/><stop offset="100%" stop-color="#18181b"/>
+        </linearGradient>
+        <linearGradient id="rpg-iron-g" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#d4d4d8"/><stop offset="45%" stop-color="#52525b"/><stop offset="100%" stop-color="#18181b"/>
+        </linearGradient>
+        <linearGradient id="rpg-gold-g" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#fef08a"/><stop offset="45%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#78350f"/>
+        </linearGradient>
+        <linearGradient id="rpg-dune-g" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#d97706"/><stop offset="55%" stop-color="#92400e"/><stop offset="100%" stop-color="#451a03"/>
+        </linearGradient>
+        <linearGradient id="rpg-ice-g" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#e0f2fe"/><stop offset="42%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#0c4a6e"/>
+        </linearGradient>
+        <linearGradient id="rpg-frost-armor" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#bae6fd"/><stop offset="45%" stop-color="#0369a1"/><stop offset="100%" stop-color="#0f172a"/>
+        </linearGradient>
+        <radialGradient id="rpg-sun-core" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#ffffff"/><stop offset="45%" stop-color="#fde047"/><stop offset="100%" stop-color="#ea580c"/>
+        </radialGradient>
+      </defs>
+    `;
+
+    const out = [defs, `<g opacity="${bodyOp}" ${flash ? 'filter="brightness(1.9)"' : ''}>`];
 
     if (b.visualTheme === 'siege_wall') {
-      // Ariete de Hierro (front iron battering ram)
-      const ramOff = b.phase === 'warn' ? -18 * b.weaponProgress : b.phase === 'execute' ? 32 * b.weaponProgress : 0;
+      // 1. Nvl 5 — EL MURO DE ASEDIO (4x2): Fortified Rook Bastion + Riveted Iron + Chained Ram
+      out.push(
+        // Drop shadow
+        `<rect x="${bx + 8}" y="${by + 16}" width="${bw - 16}" height="${bh - 10}" rx="14" fill="rgba(0,0,0,0.45)" />` +
+        // Main fortress stone body
+        `<rect x="${bx + 8}" y="${by + 24}" width="${bw - 16}" height="${bh - 34}" rx="10" fill="url(#rpg-stone-g)" stroke="#111" stroke-width="6" />` +
+        // Crenellated rook battlements along top
+        `<path d="M ${bx + 10} ${by + 28} L ${bx + 10} ${by + 4} L ${bx + 68} ${by + 4} L ${bx + 68} ${by + 22} L ${bx + 108} ${by + 22} L ${bx + 108} ${by + 4} L ${bx + 178} ${by + 4} L ${bx + 178} ${by + 22} L ${bx + 222} ${by + 22} L ${bx + 222} ${by + 4} L ${bx + 292} ${by + 4} L ${bx + 292} ${by + 22} L ${bx + 332} ${by + 22} L ${bx + 332} ${by + 4} L ${bx + bw - 10} ${by + 4} L ${bx + bw - 10} ${by + 28} Z" fill="url(#rpg-stone-g)" stroke="#111" stroke-width="6" stroke-linejoin="round" />` +
+        // Riveted iron bands & masonry seams
+        `<rect x="${bx + 14}" y="${by + 64}" width="${bw - 28}" height="24" fill="url(#rpg-iron-g)" stroke="#111" stroke-width="4" />` +
+        `<rect x="${bx + 14}" y="${by + bh - 44}" width="${bw - 28}" height="20" fill="url(#rpg-iron-g)" stroke="#111" stroke-width="4" />` +
+        `<circle cx="${bx + 34}" cy="${by + 76}" r="5" fill="#e4e4e7" stroke="#111" stroke-width="2" />` +
+        `<circle cx="${bx + 115}" cy="${by + 76}" r="5" fill="#e4e4e7" stroke="#111" stroke-width="2" />` +
+        `<circle cx="${bx + 285}" cy="${by + 76}" r="5" fill="#e4e4e7" stroke="#111" stroke-width="2" />` +
+        `<circle cx="${bx + bw - 34}" cy="${by + 76}" r="5" fill="#e4e4e7" stroke="#111" stroke-width="2" />` +
+        // Glowing furnace eye slits
+        `<rect x="${cx - 64}" y="${by + 104}" width="42" height="16" rx="4" fill="#ef4444" stroke="#111" stroke-width="4" />` +
+        `<rect x="${cx + 22}" y="${by + 104}" width="42" height="16" rx="4" fill="#ef4444" stroke="#111" stroke-width="4" />`
+      );
+      // Articulated Chained Front Battering Ram
+      const ramOff =
+        b.phase === 'warn'
+          ? -22 * b.weaponProgress
+          : b.phase === 'execute'
+            ? -22 + 64 * easeOutCubic(b.weaponProgress)
+            : Math.sin(tSec * 2.5) * 4;
       out.push(
         `<g transform="translate(0, ${ramOff.toFixed(1)})">` +
-        `<rect x="${bx + 20}" y="${by + bh - 26}" width="${bw - 40}" height="34" rx="10" fill="#71717a" stroke="#111" stroke-width="6" />` +
-        `<polygon points="${cx - 48},${by + bh + 8} ${cx},${by + bh + 34} ${cx + 48},${by + bh + 8}" fill="#ef4444" stroke="#111" stroke-width="5" />` +
+        `<line x1="${bx + 76}" y1="${by + bh - 34}" x2="${bx + 76}" y2="${by + bh + 6}" stroke="#d4d4d8" stroke-width="8" stroke-dasharray="10 6" />` +
+        `<line x1="${bx + bw - 76}" y1="${by + bh - 34}" x2="${bx + bw - 76}" y2="${by + bh + 6}" stroke="#d4d4d8" stroke-width="8" stroke-dasharray="10 6" />` +
+        `<rect x="${bx + 36}" y="${by + bh - 12}" width="${bw - 72}" height="34" rx="10" fill="url(#rpg-iron-g)" stroke="#111" stroke-width="6" />` +
+        `<polygon points="${cx - 58},${by + bh + 20} ${cx},${by + bh + 52} ${cx + 58},${by + bh + 20}" fill="#b91c1c" stroke="#111" stroke-width="6" stroke-linejoin="round" />` +
+        `<polygon points="${cx - 24},${by + bh + 22} ${cx},${by + bh + 44} ${cx + 24},${by + bh + 22}" fill="#fca5a5" opacity="0.65" />` +
         `</g>`
       );
     } else if (b.visualTheme === 'checkered_goliath') {
-      // Tridente on right arm
+      // 2. Nvl 10 — EL GOLIAT AJEDREZADO (3x4): Dark Colossus + Pawn Helm + 1x3 Tower Shield + Golden Trident
+      out.push(
+        // Armored dark colossus torso (right 2x4 columns)
+        `<rect x="${bx + 86}" y="${by + 88}" width="${bw - 98}" height="${bh - 102}" rx="18" fill="url(#rpg-stone-g)" stroke="#111" stroke-width="7" />` +
+        // Checkered breastplate inlay
+        `<rect x="${bx + 114}" y="${by + 136}" width="54" height="54" fill="#18181b" stroke="#111" stroke-width="4" />` +
+        `<rect x="${bx + 168}" y="${by + 136}" width="54" height="54" fill="#e4e4e7" stroke="#111" stroke-width="4" />` +
+        `<rect x="${bx + 114}" y="${by + 190}" width="54" height="54" fill="#e4e4e7" stroke="#111" stroke-width="4" />` +
+        `<rect x="${bx + 168}" y="${by + 190}" width="54" height="54" fill="#18181b" stroke="#111" stroke-width="4" />` +
+        // Monumental Pawn Helm on top
+        `<circle cx="${bx + 170}" cy="${by + 58}" r="48" fill="url(#rpg-iron-g)" stroke="#111" stroke-width="7" />` +
+        `<path d="M ${bx + 128} ${by + 58} L ${bx + 212} ${by + 58} L ${bx + 200} ${by + 74} L ${bx + 140} ${by + 74} Z" fill="#ef4444" stroke="#111" stroke-width="5" />` +
+        `<rect x="${bx + 132}" y="${by + 96}" width="76" height="18" rx="6" fill="url(#rpg-gold-g)" stroke="#111" stroke-width="5" />`
+      );
+      // Gigantic Crowned Tower Shield on left 1x3 flank
+      if (b.bodyCollisionActive) {
+        out.push(
+          `<path d="M ${bx + 6} ${by + 28} L ${bx + 6} ${by + 6} L ${bx + 32} ${by + 6} L ${bx + 32} ${by + 20} L ${bx + 48} ${by + 20} L ${bx + 48} ${by + 6} L ${bx + 74} ${by + 6} L ${bx + 74} ${by + 20} L ${bx + 94} ${by + 20} L ${bx + 94} ${by + 250} L ${bx + 50} ${by + 296} L ${bx + 6} ${by + 250} Z" fill="url(#rpg-gold-g)" stroke="#111" stroke-width="7" stroke-linejoin="round" />` +
+          `<path d="M ${bx + 22} ${by + 46} L ${bx + 78} ${by + 46} L ${bx + 78} ${by + 236} L ${bx + 50} ${by + 268} L ${bx + 22} ${by + 236} Z" fill="#27272a" stroke="#fef08a" stroke-width="4" />` +
+          `<path d="M ${bx + 50} ${by + 64} L ${bx + 50} ${by + 244} M ${bx + 30} ${by + 132} L ${bx + 70} ${by + 132}" stroke="#facc15" stroke-width="7" stroke-linecap="round" />`
+        );
+      }
+      // Articulated Golden Halberd-Trident on right arm
+      const armX = bx + bw - 14;
+      const armY = by + bh * 0.45;
       out.push(
         `<g transform="rotate(${swing.toFixed(1)} ${armX} ${armY})">` +
-        `<line x1="${armX}" y1="${armY - 90}" x2="${armX}" y2="${armY + 95}" stroke="#e4e4e7" stroke-width="12" stroke-linecap="round" />` +
-        `<path d="M ${armX - 28} ${armY + 62} L ${armX - 28} ${armY + 106} M ${armX} ${armY + 66} L ${armX} ${armY + 118} M ${armX + 28} ${armY + 62} L ${armX + 28} ${armY + 106} M ${armX - 28} ${armY + 76} L ${armX + 28} ${armY + 76}" stroke="#ef4444" stroke-width="8" stroke-linecap="round" />` +
+        `<line x1="${armX}" y1="${armY - 125}" x2="${armX}" y2="${armY + 145}" stroke="url(#rpg-gold-g)" stroke-width="14" stroke-linecap="round" />` +
+        `<path d="M ${armX - 34} ${armY + 95} L ${armX - 34} ${armY + 152} M ${armX} ${armY + 100} L ${armX} ${armY + 174} M ${armX + 34} ${armY + 95} L ${armX + 34} ${armY + 152} M ${armX - 36} ${armY + 114} L ${armX + 36} ${armY + 114}" stroke="#facc15" stroke-width="10" stroke-linecap="round" />` +
+        `<polygon points="${armX},${armY + 188} ${armX - 16},${armY + 144} ${armX + 16},${armY + 144}" fill="#ef4444" stroke="#111" stroke-width="4" />` +
         `</g>`
       );
     } else if (b.visualTheme === 'dune_stalker') {
-      // Khopesh Encadenada
+      // 3. Nvl 15 — EL ACECHADOR DE LAS DUNAS (2x4): Armored Desert Warhorse Knight + Chained Khopesh
+      out.push(
+        // Armored pedestal & warhorse torso
+        `<path d="M ${bx + 18} ${by + bh - 12} L ${bx + 26} ${by + 150} C ${bx + 22} ${by + 86} ${bx + 52} ${by + 24} ${bx + 112} ${by + 12} L ${bx + 178} ${by + 54} L ${bx + 166} ${by + 104} L ${bx + 118} ${by + 96} C ${bx + 148} ${by + 146} ${bx + 176} ${by + 224} ${bx + 184} ${by + bh - 12} Z" fill="url(#rpg-dune-g)" stroke="#111" stroke-width="7" stroke-linejoin="round" />` +
+        // Golden armored barding plates & mane ridges
+        `<path d="M ${bx + 42} ${by + 58} L ${bx + 92} ${by + 30} L ${bx + 154} ${by + 64} L ${bx + 116} ${by + 74} Z" fill="url(#rpg-gold-g)" stroke="#111" stroke-width="4" />` +
+        `<path d="M ${bx + 36} ${by + 170} L ${bx + 164} ${by + 170} L ${bx + 152} ${by + 244} L ${bx + 48} ${by + 244} Z" fill="url(#rpg-gold-g)" stroke="#111" stroke-width="5" />` +
+        `<circle cx="${bx + 100}" cy="${by + 206}" r="20" fill="#fef08a" stroke="#111" stroke-width="4" />` +
+        // Glowing amber warhorse eye
+        `<ellipse cx="${bx + 122}" cy="${by + 62}" rx="12" ry="7" fill="#fef08a" stroke="#111" stroke-width="3" />` +
+        // Golden neck armor chevrons
+        `<path d="M ${bx + 40} ${by + 286} L ${bx + 100} ${by + 314} L ${bx + 160} ${by + 286} M ${bx + 36} ${by + 332} L ${bx + 100} ${by + 360} L ${bx + 164} ${by + 332}" fill="none" stroke="#fbbf24" stroke-width="7" stroke-linecap="round" />`
+      );
+      // Articulated Chained Curved Khopesh
+      const armX = bx + bw - 12;
+      const armY = by + bh * 0.48;
       out.push(
         `<g transform="rotate(${swing.toFixed(1)} ${armX} ${armY})">` +
-        `<line x1="${armX}" y1="${armY}" x2="${armX + 52}" y2="${armY + 68}" stroke="#d97706" stroke-width="9" stroke-dasharray="12 8" />` +
-        `<path d="M ${armX + 46} ${armY + 58} C ${armX + 86} ${armY + 66} ${armX + 84} ${armY + 118} ${armX + 36} ${armY + 124} L ${armX + 52} ${armY + 96} Z" fill="#fbbf24" stroke="#111" stroke-width="5" />` +
+        `<line x1="${armX}" y1="${armY}" x2="${armX + 68}" y2="${armY + 84}" stroke="#f59e0b" stroke-width="10" stroke-dasharray="14 8" stroke-linecap="round" />` +
+        `<path d="M ${armX + 58} ${armY + 72} C ${armX + 116} ${armY + 78} ${armX + 118} ${armY + 148} ${armX + 46} ${armY + 162} L ${armX + 74} ${armY + 122} C ${armX + 86} ${armY + 104} ${armX + 76} ${armY + 92} ${armX + 54} ${armY + 88} Z" fill="url(#rpg-gold-g)" stroke="#111" stroke-width="6" stroke-linejoin="round" />` +
         `</g>`
       );
     } else if (b.visualTheme === 'solar_pendulum') {
-      // Guadaña de Péndulo sweeping below body
-      const pendAngle = b.phase === 'execute' ? -55 + 110 * b.weaponProgress : Math.sin(this.engine.elapsedSec * 2.8) * 32;
+      // 4. Nvl 20 — EL PÉNDULO SOLAR (4x4): Gilded Solar Queen-Obelisk + Incandescent Core + Colossal Double Scythe
       out.push(
-        `<g transform="rotate(${pendAngle.toFixed(1)} ${cx} ${by + bh - 30})">` +
-        `<line x1="${cx}" y1="${by + bh - 30}" x2="${cx}" y2="${by + bh + 90}" stroke="#f59e0b" stroke-width="12" stroke-linecap="round" />` +
-        `<path d="M ${cx - 70} ${by + bh + 66} Q ${cx} ${by + bh + 122} ${cx + 70} ${by + bh + 66} Q ${cx} ${by + bh + 92} ${cx - 70} ${by + bh + 66} Z" fill="#fde047" stroke="#111" stroke-width="6" />` +
+        // Stepped golden obelisk-queen silhouette
+        `<polygon points="${bx + 46},${by + bh - 24} ${bx + 76},${by + 74} ${cx},${by + 14} ${bx + bw - 76},${by + 74} ${bx + bw - 46},${by + bh - 24}" fill="url(#rpg-dune-g)" stroke="#111" stroke-width="7" stroke-linejoin="round" />` +
+        // Ornate 5-spire solar queen crown
+        `<path d="M ${bx + 54} ${by + 112} L ${bx + 26} ${by + 32} L ${bx + 118} ${by + 78} L ${cx} ${by + 10} L ${bx + bw - 118} ${by + 78} L ${bx + bw - 26} ${by + 32} L ${bx + bw - 54} ${by + 112} Z" fill="url(#rpg-gold-g)" stroke="#111" stroke-width="6" stroke-linejoin="round" />` +
+        // Solar armor rings & glowing incandescent core
+        `<circle cx="${cx}" cy="${cy + 14}" r="74" fill="#451a03" stroke="#fbbf24" stroke-width="8" />` +
+        `<circle cx="${cx}" cy="${cy + 14}" r="${(48 + Math.sin(tSec * 4) * 5).toFixed(1)}" fill="url(#rpg-sun-core)" stroke="#111" stroke-width="5" />` +
+        `<path d="M ${cx - 112} ${cy + 14} L ${cx - 82} ${cy + 14} M ${cx + 82} ${cy + 14} L ${cx + 112} ${cy + 14} M ${cx} ${cy - 98} L ${cx} ${cy - 68}" stroke="#fef08a" stroke-width="8" stroke-linecap="round" />`
+      );
+      // Colossal Double-Edged Pendulum Scythe swinging underneath
+      const pendAngle =
+        b.phase === 'execute'
+          ? -62 + 124 * easeOutCubic(b.weaponProgress)
+          : b.phase === 'warn'
+            ? -62 * b.weaponProgress
+            : Math.sin(tSec * 2.6) * 28;
+      out.push(
+        `<g transform="rotate(${pendAngle.toFixed(1)} ${cx} ${by + bh - 46})">` +
+        `<line x1="${cx}" y1="${by + bh - 46}" x2="${cx}" y2="${by + bh + 102}" stroke="url(#rpg-gold-g)" stroke-width="14" stroke-linecap="round" />` +
+        `<path d="M ${cx - 112} ${by + bh + 66} Q ${cx} ${by + bh + 154} ${cx + 112} ${by + bh + 66} Q ${cx} ${by + bh + 106} ${cx - 112} ${by + bh + 66} Z" fill="url(#rpg-gold-g)" stroke="#111" stroke-width="7" stroke-linejoin="round" />` +
+        `<circle cx="${cx}" cy="${by + bh + 92}" r="14" fill="#fff" stroke="#ea580c" stroke-width="5" />` +
         `</g>`
       );
     } else if (b.visualTheme === 'frost_spire') {
-      // Incensario Glacial
+      // 5. Nvl 25 — LA AGUJA DE ESCARCHA (3x3 cross '+'): Crystalline Ice Bishop Monolith + Floating Runic Censer
       out.push(
-        `<g transform="rotate(${swing.toFixed(1)} ${cx} ${cy})">` +
-        `<line x1="${cx}" y1="${cy}" x2="${cx + 72}" y2="${cy + 46}" stroke="#7dd3fc" stroke-width="8" />` +
-        `<polygon points="${cx + 72},${cy + 20} ${cx + 96},${cy + 46} ${cx + 72},${cy + 72} ${cx + 48},${cy + 46}" fill="#38bdf8" stroke="#111" stroke-width="5" />` +
+        // Cross '+' crystalline prism facets
+        `<polygon points="${cx},${by + 4} ${cx + 46},${by + 96} ${bx + bw - 4},${cy} ${cx + 46},${cy + 46} ${cx},${by + bh - 4} ${cx - 46},${cy + 46} ${bx + 4},${cy} ${cx - 46},${by + 96}" fill="url(#rpg-ice-g)" stroke="#0f172a" stroke-width="7" stroke-linejoin="round" />` +
+        // Inner translucent crystal facets & Bishop miter cleft
+        `<polygon points="${cx},${by + 24} ${cx + 28},${cy} ${cx},${by + bh - 24} ${cx - 28},${cy}" fill="rgba(224,242,254,0.65)" stroke="#0284c7" stroke-width="4" />` +
+        `<line x1="${cx - 16}" y1="${by + 56}" x2="${cx + 20}" y2="${by + 92}" stroke="#0c4a6e" stroke-width="7" stroke-linecap="round" />` +
+        `<circle cx="${cx}" cy="${cy}" r="22" fill="#e0f2fe" stroke="#0369a1" stroke-width="5" />` +
+        `<circle cx="${cx}" cy="${cy}" r="9" fill="#38bdf8" />`
+      );
+      // Floating Glacial Censer tethered by glowing runic chain
+      const cenAngle = swing * 1.1;
+      out.push(
+        `<g transform="rotate(${cenAngle.toFixed(1)} ${cx} ${cy})">` +
+        `<line x1="${cx + 22}" y1="${cy}" x2="${cx + 112}" y2="${cy + 48}" stroke="#bae6fd" stroke-width="7" stroke-dasharray="10 7" stroke-linecap="round" />` +
+        `<polygon points="${cx + 114},${cy + 16} ${cx + 148},${cy + 50} ${cx + 114},${cy + 84} ${cx + 80},${cy + 50}" fill="url(#rpg-ice-g)" stroke="#0f172a" stroke-width="6" />` +
+        `<circle cx="${cx + 114}" cy="${cy + 50}" r="14" fill="#ffffff" opacity="0.85" />` +
         `</g>`
       );
     } else {
-      // Cuchilla de Hielo (El Soberano de la Avalancha)
+      // 6. Nvl 30 — EL SOBERANO DE LA AVALANCHA (4x3): Armored Frost King Titan + Jagged Crown + Colossal Two-Handed Ice Blade
       out.push(
-        `<g transform="rotate(${swing.toFixed(1)} ${armX} ${armY})">` +
-        `<polygon points="${armX - 16},${armY - 12} ${armX + 16},${armY - 12} ${armX + 22},${armY + 92} ${armX},${armY + 132} ${armX - 22},${armY + 92}" fill="#7dd3fc" stroke="#111" stroke-width="6" />` +
-        `<line x1="${armX}" y1="${armY - 6}" x2="${armX}" y2="${armY + 116}" stroke="#e0f2fe" stroke-width="5" />` +
+        // Heavy frost-rimmed pauldrons & armored chest
+        `<path d="M ${bx + 14} ${by + 110} L ${bx + 78} ${by + 68} L ${bx + bw - 78} ${by + 68} L ${bx + bw - 14} ${by + 110} L ${bx + bw - 34} ${by + bh - 12} L ${bx + 34} ${by + bh - 12} Z" fill="url(#rpg-frost-armor)" stroke="#0f172a" stroke-width="7" stroke-linejoin="round" />` +
+        // Armored chest plates & glowing glacial core
+        `<polygon points="${cx - 72},${by + 116} ${cx},${by + 90} ${cx + 72},${by + 116} ${cx + 52},${by + bh - 26} ${cx - 52},${by + bh - 26}" fill="#0f172a" stroke="#7dd3fc" stroke-width="5" />` +
+        `<polygon points="${cx},${by + 132} ${cx + 28},${by + 178} ${cx},${by + 224} ${cx - 28},${by + 178}" fill="url(#rpg-ice-g)" stroke="#e0f2fe" stroke-width="4" />` +
+        // Jagged Frost King Crown & Visor
+        `<path d="M ${cx - 64} ${by + 82} L ${cx - 78} ${by + 16} L ${cx - 32} ${by + 44} L ${cx} ${by + 4} L ${cx + 32} ${by + 44} L ${cx + 78} ${by + 16} L ${cx + 64} ${by + 82} Z" fill="url(#rpg-ice-g)" stroke="#0f172a" stroke-width="6" stroke-linejoin="round" />` +
+        `<rect x="${cx - 44}" y="${by + 74}" width="88" height="22" rx="6" fill="#0f172a" stroke="#38bdf8" stroke-width="4" />` +
+        `<circle cx="${cx - 18}" cy="${by + 85}" r="6" fill="#7dd3fc" />` +
+        `<circle cx="${cx + 18}" cy="${by + 85}" r="6" fill="#7dd3fc" />`
+      );
+      // Colossal Two-Handed Jagged Ice Greatsword
+      const swordX = bx + bw - 26;
+      const swordY = by + bh * 0.5;
+      out.push(
+        `<g transform="rotate(${swing.toFixed(1)} ${swordX} ${swordY})">` +
+        `<rect x="${swordX - 36}" y="${swordY - 12}" width="72" height="18" rx="6" fill="#0f172a" stroke="#bae6fd" stroke-width="4" />` +
+        `<polygon points="${swordX - 24},${swordY + 4} ${swordX + 24},${swordY + 4} ${swordX + 34},${swordY + 114} ${swordX + 18},${swordY + 130} ${swordX + 28},${swordY + 152} ${swordX},${swordY + 196} ${swordX - 28},${swordY + 152} ${swordX - 18},${swordY + 130} ${swordX - 34},${swordY + 114}" fill="url(#rpg-ice-g)" stroke="#0f172a" stroke-width="6" stroke-linejoin="round" />` +
+        `<line x1="${swordX}" y1="${swordY + 12}" x2="${swordX}" y2="${swordY + 178}" stroke="#ffffff" stroke-width="6" stroke-linecap="round" />` +
         `</g>`
       );
     }
