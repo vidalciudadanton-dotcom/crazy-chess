@@ -9,6 +9,7 @@
  */
 
 import { ANOMALY_ANIM_CONFIG, BoardView } from './boardView.js';
+import { RpgView } from './rpgView.js';
 import { OPPONENTS, botManager, getOpponentById } from './botManager.js';
 import {
   ChessEngine,
@@ -267,7 +268,14 @@ const views = {
   partyHub: document.getElementById('view-party-hub'),
   partyPresets: document.getElementById('view-party-presets'),
   partyAnomaly: document.getElementById('view-party-anomaly'),
+  rpgArena: document.getElementById('view-rpg-arena'),
 };
+
+const rpgView = new RpgView({
+  boardContainer: document.getElementById('rpg-board-container'),
+  getPieceStyle: () => state.settings.pieceStyle,
+  onExitToMenu: () => showView('menu'),
+});
 
 const setupDialog = document.getElementById('dialog-match-setup');
 const settingsDialog = document.getElementById('dialog-visual-settings');
@@ -421,6 +429,9 @@ function showView(viewKey) {
 
   if (viewKey !== 'editor') {
     hideEditorPieceTooltip();
+  }
+  if (viewKey !== 'rpgArena') {
+    rpgView.stop();
   }
   if (viewKey === 'game') {
     startClockLoop();
@@ -4198,6 +4209,35 @@ function init() {
     renderPartyAnomalyUI();
   });
   document.getElementById('btn-anomaly-start')?.addEventListener('click', launchPartyAnomalyMatch);
+
+  // Modo RPG Chess (Real-Time Action-RPG) Controls
+  document.getElementById('btn-mode-rpg')?.addEventListener('click', () => {
+    soundEngine.playClick();
+    showView('rpgArena');
+    rpgView.start('arena_all_six');
+  });
+  document.getElementById('btn-rpg-back')?.addEventListener('click', () => {
+    soundEngine.playClick();
+    rpgView.stop();
+    showView('menu');
+  });
+  document.getElementById('btn-rpg-pause')?.addEventListener('click', () => {
+    soundEngine.playClick();
+    rpgView.togglePause();
+  });
+  document.getElementById('btn-rpg-restart')?.addEventListener('click', () => {
+    soundEngine.playClick();
+    rpgView.restart();
+  });
+  document.getElementById('btn-rpg-result-retry')?.addEventListener('click', () => {
+    soundEngine.playClick();
+    rpgView.restart();
+  });
+  document.getElementById('btn-rpg-result-menu')?.addEventListener('click', () => {
+    soundEngine.playClick();
+    rpgView.stop();
+    showView('menu');
+  });
 
   document.getElementById('btn-resume-game').addEventListener('click', () => {
     const saved = loadAutosave();

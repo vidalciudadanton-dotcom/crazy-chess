@@ -4,7 +4,7 @@
  * Strategy: Cache-First with background stale-while-revalidate update (100% offline-capable).
  */
 
-const CACHE_NAME = 'crazy-chess-v32';
+const CACHE_NAME = 'crazy-chess-v33';
 
 const PRECACHE_ASSETS = [
   './',
@@ -17,6 +17,9 @@ const PRECACHE_ASSETS = [
   './botManager.js',
   './aiWorker.js',
   './soundEngine.js',
+  './rpgData.js',
+  './rpgEngine.js',
+  './rpgView.js',
   './manifest.json',
   './icon.svg',
   './vendor/stockfish/stockfish-19-lite-single.js',

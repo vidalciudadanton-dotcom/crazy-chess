@@ -84,6 +84,15 @@
               <h2>Modo Fiesta</h2>
               <p>Enfrentamientos por equipos, escuadrones asimétricos y submodos especiales de fiesta.</p>
             </button>
+
+            <button id="btn-mode-rpg" class="mode-card is-rpg" type="button">
+              <div class="mode-card-header">
+                <div class="mode-icon" aria-hidden="true">⚔️</div>
+                <span class="mode-pill mode-pill-rpg">Tiempo Real</span>
+              </div>
+              <h2>Modo RPG Chess</h2>
+              <p>Action-RPG táctico sin turnos sobre el tablero 8×8 con cooldowns, knockback y enemigos telegrafiados.</p>
+            </button>
           </div>
 
           <div class="menu-secondary-list">
@@ -949,6 +958,86 @@
               </button>
             </div>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         VIEW 7: MODO RPG CHESS (Action-RPG en Tiempo Real — Arena Fase 1)
+         ================================================================ -->
+    <section id="view-rpg-arena" class="view" aria-label="Modo RPG Chess">
+      <div class="rpg-shell">
+        <div class="rpg-header">
+          <div>
+            <span class="party-kicker rpg-kicker">⚔️ MODO RPG CHESS · TIEMPO REAL</span>
+            <h1>Arena de Combate</h1>
+          </div>
+          <div class="rpg-header-actions">
+            <button id="btn-rpg-pause" class="btn btn-secondary" type="button">⏸ Pausar</button>
+            <button id="btn-rpg-restart" class="btn btn-secondary" type="button">↻ Reiniciar</button>
+            <button id="btn-rpg-back" class="btn btn-ghost" type="button">← Menú</button>
+          </div>
+        </div>
+
+        <div class="rpg-layout">
+          <!-- Left: Real-Time 8x8 Board + Result Overlay -->
+          <div class="rpg-board-stage">
+            <div class="rpg-cd-strip" aria-label="Recarga de movimiento">
+              <div class="rpg-cd-track">
+                <div id="rpg-cd-fill" class="rpg-cd-fill is-ready" style="width: 100%"></div>
+              </div>
+              <span id="rpg-cd-text" class="rpg-cd-text">¡LISTO PARA MOVER!</span>
+            </div>
+
+            <div class="rpg-board-wrap">
+              <div id="rpg-board-container" class="game-board-frame rpg-board-frame" aria-label="Tablero RPG en tiempo real"></div>
+              <div id="rpg-result-overlay" class="rpg-result-overlay hidden" role="status">
+                <h2 id="rpg-result-title">¡ARENA COMPLETADA!</h2>
+                <p id="rpg-result-sub"></p>
+                <div class="rpg-result-actions">
+                  <button id="btn-rpg-result-retry" class="btn btn-crazy" type="button">↻ Jugar de nuevo</button>
+                  <button id="btn-rpg-result-menu" class="btn btn-secondary" type="button">Menú Principal</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: Hero Stats, Arena Selector & 6-Enemy Bestiary -->
+          <aside class="rpg-sidebar">
+            <div class="rpg-hud-card">
+              <div class="rpg-stats-grid">
+                <div class="rpg-stat-pill">
+                  <span>❤️ HP</span>
+                  <strong id="rpg-hud-hp">1/1</strong>
+                </div>
+                <div class="rpg-stat-pill">
+                  <span>⚔️ ATK</span>
+                  <strong id="rpg-hud-atk">1</strong>
+                </div>
+                <div class="rpg-stat-pill">
+                  <span>💨 KB</span>
+                  <strong id="rpg-hud-kb">1</strong>
+                </div>
+                <div class="rpg-stat-pill">
+                  <span>👾 Enemigos</span>
+                  <strong id="rpg-hud-enemies">6</strong>
+                </div>
+              </div>
+              <p class="rpg-tip-text">
+                Toca o haz clic en cualquiera de las 8 casillas adyacentes para moverte o golpear. Si tocas antes de terminar la recarga, el <strong>Input Buffer</strong> ejecutará el salto al instante.
+              </p>
+            </div>
+
+            <div class="rpg-hud-card">
+              <span class="field-label">Escenario de Prueba</span>
+              <div id="rpg-arena-presets-grid" class="choice-grid presets-choice-grid"></div>
+            </div>
+
+            <div class="rpg-hud-card">
+              <span class="field-label">Enemigos Estándar (0.20s impacto)</span>
+              <div id="rpg-bestiary-list" class="rpg-bestiary-list"></div>
+            </div>
+          </aside>
         </div>
       </div>
     </section>

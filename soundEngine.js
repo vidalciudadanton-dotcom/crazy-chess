@@ -378,6 +378,43 @@ class SoundEngine {
     this._playTone(130, 52, 0.36, 'triangle', 0.12, 0.04);
     this._playNoiseBurst(0.28, 0.12, 750, 0.02);
   }
+
+  /* ========================================================================
+     Modo RPG Chess (Real-Time Action-RPG) SFX
+     ======================================================================== */
+
+  playRpgDash() {
+    this._playTone(260, 480, 0.09, 'triangle', 0.08, 0);
+    this._playNoiseBurst(0.06, 0.05, 1800, 0);
+  }
+
+  playRpgHit() {
+    this._playTone(210, 95, 0.12, 'sawtooth', 0.09, 0);
+    this._playNoiseBurst(0.09, 0.08, 1200, 0);
+  }
+
+  playRpgKnockback() {
+    this._playTone(180, 72, 0.16, 'triangle', 0.11, 0);
+    this._playTone(340, 140, 0.11, 'sine', 0.07, 0.03);
+    this._playNoiseBurst(0.11, 0.09, 900, 0.02);
+  }
+
+  playRpgEnemyKill() {
+    this._playTone(320, 640, 0.11, 'triangle', 0.09, 0);
+    this._playTone(640, 920, 0.14, 'sine', 0.08, 0.06);
+    this._playNoiseBurst(0.12, 0.08, 1600, 0.02);
+  }
+
+  playRpgPlayerHurt() {
+    this._playTone(150, 55, 0.24, 'sawtooth', 0.13, 0);
+    this._playNoiseBurst(0.16, 0.11, 680, 0);
+  }
+
+  playRpgVictory() {
+    this._playTone(392, 523.25, 0.14, 'triangle', 0.09, 0);
+    this._playTone(523.25, 659.25, 0.16, 'triangle', 0.09, 0.1);
+    this._playTone(659.25, 783.99, 0.28, 'sine', 0.1, 0.2);
+  }
 }
 
 export const soundEngine = new SoundEngine();
