@@ -1467,6 +1467,7 @@ export function createDefaultRpgSave() {
     gold: 0,
     skillCoins: 0,
     manaCores: 0,
+    transmutedCores: 0,
     equipment: {
       weapon: null,
       armor: null,
@@ -1536,6 +1537,7 @@ export function loadRpgSave() {
       gold: Math.max(0, Math.floor(Number(parsed.gold) || 0)),
       skillCoins: Math.max(0, Math.floor(Number(parsed.skillCoins) || 0)),
       manaCores: Math.max(0, Math.floor(manaCores)),
+      transmutedCores: Math.max(0, Math.floor(Number(parsed.transmutedCores) || 0)),
       equipment: {
         weapon: eqRaw.weapon || null,
         armor: eqRaw.armor || null,
@@ -2015,6 +2017,116 @@ export function refundRpgUpgrades(save) {
   save.skillCoins = Math.max(0, Math.floor(Number(save.skillCoins) || 0)) + invested;
   saveRpgSave(save);
   return { ok: true, refunded: invested };
+}
+
+/**
+ * Previews a selective single-node refund (subtracting 1 rank).
+ * If the node drops to rank 0, detects ALL direct & indirect owned descendants in cascade.
+ */
+export function previewNodeRefund(save, nodeId) {
+  if (!save || !save.upgrades || !nodeId || nodeId === 'core_awakening') {
+    return { ok: false, isCascade: false, affected: [], totalCoins: 0 };
+  }
+  const target = RPG_UPGRADE_NODES.find((n) => n.id === nodeId);
+  if (!target) return { ok: false, isCascade: false, affected: [], totalCoins: 0 };
+
+  const curRank = Math.min(target.maxRank, Math.max(0, Number(save.upgrades[target.id]) || 0));
+  if (curRank <= 0) return { ok: false, isCascade: false, affected: [], totalCoins: 0 };
+
+  const affected = [];
+
+  if (curRank > 1) {
+    // Still unlocked (> 0) after dropping 1 rank -> no cascade on descendants
+    const coins = getUpgradeNodeCost(target, curRank - 1);
+    affected.push({
+      id: target.id,
+      name: target.name,
+      icon: target.icon,
+      fromRank: curRank,
+      toRank: curRank - 1,
+      coins,
+    });
+  } else {
+    // Dropping 1 -> 0: BFS all direct & indirect owned descendants that depend on this node
+    const queue = [target.id];
+    const visited = new Set([target.id]);
+    const orderedIds = [target.id];
+
+    while (queue.length > 0) {
+      const parentId = queue.shift();
+      for (const node of RPG_UPGRADE_NODES) {
+        if (node.requires === parentId && !visited.has(node.id)) {
+          visited.add(node.id);
+          const rank = Math.min(node.maxRank, Math.max(0, Number(save.upgrades[node.id]) || 0));
+          if (rank > 0) {
+            orderedIds.push(node.id);
+            queue.push(node.id);
+          }
+        }
+      }
+    }
+
+    for (const id of orderedIds) {
+      const node = RPG_UPGRADE_NODES.find((n) => n.id === id);
+      if (!node) continue;
+      const rank = Math.min(node.maxRank, Math.max(0, Number(save.upgrades[id]) || 0));
+      if (rank <= 0) continue;
+      let coins = 0;
+      for (let r = 0; r < rank; r++) coins += getUpgradeNodeCost(node, r);
+      affected.push({
+        id: node.id,
+        name: node.name,
+        icon: node.icon,
+        fromRank: rank,
+        toRank: 0,
+        coins,
+      });
+    }
+  }
+
+  let totalCoins = affected.reduce((acc, item) => acc + item.coins, 0);
+
+  // Anti-duplication safeguard against total earned Skill Coins from cleared levels
+  if (Array.isArray(save.clearedLevels) && save.clearedLevels.length > 0) {
+    let earnedTotal = 0;
+    for (const lvlNum of save.clearedLevels) {
+      const def = getRpgLevelDef(lvlNum);
+      if (def) earnedTotal += computeLevelRewards(def, true).skillCoins;
+    }
+    const currentCoins = Math.max(0, Math.floor(Number(save.skillCoins) || 0));
+    const maxAllowedRefund = Math.max(0, earnedTotal - currentCoins);
+    totalCoins = Math.min(totalCoins, maxAllowedRefund);
+  }
+
+  return {
+    ok: affected.length > 0,
+    isCascade: affected.length > 1,
+    affected,
+    totalCoins,
+  };
+}
+
+export function refundSingleRpgNode(save, nodeId) {
+  const preview = previewNodeRefund(save, nodeId);
+  if (!preview.ok) return { ok: false, refunded: 0, affected: [] };
+
+  for (const item of preview.affected) {
+    if (item.toRank <= 0) {
+      delete save.upgrades[item.id];
+    } else {
+      save.upgrades[item.id] = item.toRank;
+    }
+  }
+
+  // Defensive cleanup of equipped spells if any slot points to an unowned spell
+  if (Array.isArray(save.equippedSpells)) {
+    const ownedSet = new Set(Array.isArray(save.ownedSpells) ? save.ownedSpells : []);
+    save.equippedSpells = save.equippedSpells.map((id) => (id && ownedSet.has(id) ? id : null));
+  }
+
+  save.skillCoins = Math.max(0, Math.floor(Number(save.skillCoins) || 0)) + preview.totalCoins;
+  saveRpgSave(save);
+  return { ok: true, refunded: preview.totalCoins, affected: preview.affected };
 }
 
 /* ==========================================================================
@@ -2622,6 +2734,38 @@ export function unequipRpgSpellSlot(save, slotIndex) {
   save.equippedSpells[slotIndex] = null;
   saveRpgSave(save);
   return true;
+}
+
+/* ==========================================================================
+   Arcane Alchemy — Gold to Mana Core Transmutation (160 × 1.38^n, rounded to 5)
+   ========================================================================== */
+
+export function areAllRpgSpellsOwned(save) {
+  const owned = new Set(Array.isArray(save?.ownedSpells) ? save.ownedSpells : []);
+  return RPG_SPELLS.every((sp) => owned.has(sp.id));
+}
+
+export function getAlchemyCoreCost(save) {
+  const count = Math.max(0, Math.floor(Number(save?.transmutedCores) || 0));
+  const raw = 160 * Math.pow(1.38, count);
+  return Math.round(raw / 5) * 5;
+}
+
+export function transmuteGoldToManaCore(save) {
+  if (!save) return { ok: false, reason: 'Guardado inválido' };
+  if (areAllRpgSpellsOwned(save)) {
+    return { ok: false, reason: 'Todos los hechizos forjados' };
+  }
+  const cost = getAlchemyCoreCost(save);
+  const curGold = Math.max(0, Math.floor(Number(save.gold) || 0));
+  if (curGold < cost) {
+    return { ok: false, reason: `Faltan ${cost - curGold} 🪙` };
+  }
+  save.gold = curGold - cost;
+  save.manaCores = Math.max(0, Math.floor(Number(save.manaCores) || 0)) + 1;
+  save.transmutedCores = Math.max(0, Math.floor(Number(save.transmutedCores) || 0)) + 1;
+  saveRpgSave(save);
+  return { ok: true, cost, transmutedCores: save.transmutedCores };
 }
 
 /**

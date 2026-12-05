@@ -6645,3 +6645,69 @@ body {
   grid-template-columns: 1fr auto;
   gap: 8px;
 }
+
+/* Arcane Alchemy (Gold -> Mana Core) & Cascade Node Refund Preview */
+.rpg-alchemy-card {
+  border-color: rgba(56, 189, 248, 0.55);
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.14), rgba(168, 85, 247, 0.12), var(--bg-elevated));
+}
+
+.rpg-alchemy-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.rpg-alchemy-row .rpg-tip-text {
+  flex: 1 1 240px;
+  margin: 0;
+}
+
+.rpg-node-refund-box {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rpg-single-refund-btn {
+  width: 100%;
+  border: 1px solid rgba(251, 191, 36, 0.5);
+  color: #fde047;
+}
+
+.rpg-cascade-list {
+  margin: 0;
+  padding: 6px 8px;
+  list-style: none;
+  background: rgba(9, 11, 18, 0.65);
+  border: 1px solid rgba(250, 204, 21, 0.35);
+  border-radius: var(--radius-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 150px;
+  overflow-y: auto;
+}
+
+.rpg-cascade-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.74rem;
+  color: var(--text-primary);
+}
+
+.rpg-cascade-list em {
+  font-style: normal;
+  color: var(--text-muted);
+  font-size: 0.68rem;
+}
+
+.rpg-cascade-list strong {
+  color: #fde047;
+  font-family: var(--font-mono);
+}

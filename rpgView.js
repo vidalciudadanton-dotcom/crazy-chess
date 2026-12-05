@@ -19,6 +19,7 @@ import {
   RPG_SHOP_ITEMS,
   RPG_SPELLS,
   RPG_UPGRADE_NODES,
+  areAllRpgSpellsOwned,
   buyRpgShopItem,
   buyRpgUpgrade,
   canBuyUpgradeNode,
@@ -30,6 +31,7 @@ import {
   craftRpgSpell,
   equipRpgItem,
   equipRpgSpell,
+  getAlchemyCoreCost,
   getHighestUnlockedBiomeIndex,
   getRpgBiomeDef,
   getRpgLevelDef,
@@ -37,9 +39,12 @@ import {
   getRpgSpellDef,
   getUpgradeNodeCost,
   loadRpgSave,
+  previewNodeRefund,
   refundRpgUpgrades,
+  refundSingleRpgNode,
   resetRpgSave,
   saveRpgSave,
+  transmuteGoldToManaCore,
   unequipRpgSlot,
   unequipRpgSpellSlot,
 } from './rpgData.js';
@@ -73,6 +78,7 @@ export class RpgView {
     this.activeInventorySubTab = 'items'; // 'items' | 'spells'
     this.selectedUpgradeId = 'hp_1';
     this._confirmingRefund = false;
+    this._confirmingNodeRefundId = null;
     this.treeZoom = 1.0;
     this.lastVictoryReward = null;
     this._rewardClaimedForRun = false;
@@ -120,6 +126,7 @@ export class RpgView {
   setHubTab(tabId) {
     this.activeHubTab = tabId || 'world';
     this._confirmingRefund = false;
+    this._confirmingNodeRefundId = null;
     this.renderHub();
   }
 
@@ -434,6 +441,42 @@ export class RpgView {
       `<p class="rpg-tip-text">Derrota por primera vez a cada <strong>Sub-Boss (+1 💎)</strong> y <strong>Boss de Bioma (+3 💎)</strong> para obtener Cores de Maná. Equipa hasta <strong>3 hechizos</strong> en Inventario → Hechizos. Su daño escala directamente con tu <strong>ATK total (${stats.atk})</strong> y su cooldown con tus mejoras mágicas.</p>`;
     root.appendChild(intro);
 
+    // Alambique Arcano — Gold to Mana Core Transmutation Panel
+    const allCrafted = areAllRpgSpellsOwned(s);
+    const alchCost = getAlchemyCoreCost(s);
+    const transmuted = Math.max(0, Math.floor(Number(s.transmutedCores) || 0));
+    const canTransmute = !allCrafted && (Number(s.gold) || 0) >= alchCost;
+
+    const alchemyCard = document.createElement('div');
+    alchemyCard.className = 'rpg-hud-card rpg-alchemy-card';
+    alchemyCard.innerHTML =
+      `<div class="rpg-world-levels-head">` +
+      `<span class="field-label">⚗️ Alambique Arcano · Alquimia de Oro</span>` +
+      `<span class="rpg-biome-badge">Transmutados: ${transmuted} 💎</span>` +
+      `</div>` +
+      `<div class="rpg-alchemy-row">` +
+      `<p class="rpg-tip-text">Convierte tu <strong>Oro sobrante</strong> en <strong>+1 Core de Maná 💎</strong> al instante. El coste escala progresivamente (×1.38) tras cada transmutación.</p>` +
+      `</div>`;
+
+    const alchBtn = document.createElement('button');
+    alchBtn.type = 'button';
+    alchBtn.className = `btn btn-sm ${allCrafted ? 'btn-ghost' : canTransmute ? 'btn-crazy' : 'btn-secondary'}`;
+    alchBtn.disabled = !canTransmute;
+    alchBtn.textContent = allCrafted
+      ? '✓ Todos los hechizos forjados'
+      : canTransmute
+        ? `⚗️ Transmutar +1 💎 (🪙 ${alchCost})`
+        : `Falta Oro (🪙 ${alchCost} · Tienes ${s.gold})`;
+    alchBtn.addEventListener('click', () => {
+      const res = transmuteGoldToManaCore(s);
+      if (res.ok) {
+        soundEngine.playRpgVictory();
+        this.renderHub();
+      }
+    });
+    alchemyCard.querySelector('.rpg-alchemy-row')?.appendChild(alchBtn);
+    root.appendChild(alchemyCard);
+
     const grid = document.createElement('div');
     grid.className = 'rpg-spells-grid';
 
@@ -559,6 +602,7 @@ export class RpgView {
         soundEngine.playClick();
         this.selectedUpgradeId = node.id;
         this._confirmingRefund = false;
+        this._confirmingNodeRefundId = null;
         this._renderUpgradesTab();
       });
       canvas.appendChild(btn);
@@ -594,11 +638,82 @@ export class RpgView {
       const res = buyRpgUpgrade(s, selectedNode.id);
       if (res.ok) {
         this._confirmingRefund = false;
+        this._confirmingNodeRefundId = null;
         soundEngine.playRpgVictory();
         this.renderHub();
       }
     });
     inspector.appendChild(buyBtn);
+
+    // 2B. Selective Single-Node Refund (with Cascade Dependency Preview & Confirmation)
+    const nodeRefundPreview = previewNodeRefund(s, selectedNode.id);
+    if (nodeRefundPreview.ok) {
+      const nodeRefBox = document.createElement('div');
+      nodeRefBox.className = 'rpg-node-refund-box';
+
+      if (this._confirmingNodeRefundId === selectedNode.id) {
+        const title = document.createElement('p');
+        title.className = 'rpg-refund-warn';
+        title.innerHTML = nodeRefundPreview.isCascade
+          ? `⚠️ <strong>Reembolso en cascada (${nodeRefundPreview.affected.length} mejoras):</strong>`
+          : `¿Reembolsar 1 nivel de <strong>${selectedNode.name}</strong>?`;
+        nodeRefBox.appendChild(title);
+
+        const list = document.createElement('ul');
+        list.className = 'rpg-cascade-list';
+        for (const item of nodeRefundPreview.affected) {
+          const li = document.createElement('li');
+          li.innerHTML = `<span>${item.icon} ${item.name} <em>(R${item.fromRank}→R${item.toRank})</em></span><strong>+${item.coins} ✨</strong>`;
+          list.appendChild(li);
+        }
+        nodeRefBox.appendChild(list);
+
+        const confirmRow = document.createElement('div');
+        confirmRow.className = 'rpg-refund-confirm-row';
+
+        const yesBtn = document.createElement('button');
+        yesBtn.type = 'button';
+        yesBtn.className = 'btn btn-crazy btn-sm';
+        yesBtn.textContent = `✓ Confirmar (+${nodeRefundPreview.totalCoins} ✨)`;
+        yesBtn.addEventListener('click', () => {
+          const res = refundSingleRpgNode(s, selectedNode.id);
+          this._confirmingNodeRefundId = null;
+          if (res.ok) {
+            soundEngine.playRpgVictory();
+            this.renderHub();
+          }
+        });
+
+        const noBtn = document.createElement('button');
+        noBtn.type = 'button';
+        noBtn.className = 'btn btn-ghost btn-sm';
+        noBtn.textContent = 'Cancelar';
+        noBtn.addEventListener('click', () => {
+          soundEngine.playClick();
+          this._confirmingNodeRefundId = null;
+          this._renderUpgradesTab();
+        });
+
+        confirmRow.append(yesBtn, noBtn);
+        nodeRefBox.appendChild(confirmRow);
+      } else {
+        const singleBtn = document.createElement('button');
+        singleBtn.type = 'button';
+        singleBtn.className = 'btn btn-ghost btn-sm rpg-single-refund-btn';
+        singleBtn.textContent = nodeRefundPreview.isCascade
+          ? `↩️ Reembolsar rama en cascada (+${nodeRefundPreview.totalCoins} ✨)`
+          : `↩️ Reembolsar nivel (+${nodeRefundPreview.totalCoins} ✨)`;
+        singleBtn.addEventListener('click', () => {
+          soundEngine.playClick();
+          this._confirmingRefund = false;
+          this._confirmingNodeRefundId = selectedNode.id;
+          this._renderUpgradesTab();
+        });
+        nodeRefBox.appendChild(singleBtn);
+      }
+
+      inspector.appendChild(nodeRefBox);
+    }
 
     // 3. 100% Skill Coins Refund / Reset Tree Box (with safe 2-step touch confirmation)
     const { invested, purchasedNodes } = computeRefundableSkillCoins(s);
