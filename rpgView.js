@@ -1532,7 +1532,7 @@ export class RpgView {
         const fill = isExec ? b.warnColor : b.warnBg;
         parts.push(
           `<rect x="${sx + 4}" y="${sy + 4}" width="92" height="92" rx="10" fill="${fill}" stroke="${b.warnColor}" stroke-width="${isExec ? 8 : 6}" opacity="${isExec ? 0.92 : pulse.toFixed(2)}" />` +
-          `<text x="${sx + 50}" y="${sy + 68}" text-anchor="middle" font-size="54" font-weight="900" fill="${isExec ? '#ffffff' : b.warnColor}" stroke="#111" stroke-width="7" paint-order="stroke">!</text>`
+          `<text x="${sx + 50}" y="${sy + 68}" text-anchor="middle" font-size="54" font-weight="900" fill="${isExec ? '#ffffff' : b.warnColor}" stroke="#111" stroke-width="7" paint-order="stroke">${sq.label || '!'}</text>`
         );
       }
     }
@@ -1859,6 +1859,15 @@ export class RpgView {
         <radialGradient id="rpg-sun-core" cx="50%" cy="50%" r="50%">
           <stop offset="0%" stop-color="#ffffff"/><stop offset="45%" stop-color="#fde047"/><stop offset="100%" stop-color="#ea580c"/>
         </radialGradient>
+        <linearGradient id="rpg-magma-g" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#451a03"/><stop offset="50%" stop-color="#292524"/><stop offset="100%" stop-color="#0c0a09"/>
+        </linearGradient>
+        <linearGradient id="rpg-abyss-g" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#115e59"/><stop offset="55%" stop-color="#0f172a"/><stop offset="100%" stop-color="#020617"/>
+        </linearGradient>
+        <linearGradient id="rpg-brass-g" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#fde047"/><stop offset="45%" stop-color="#ca8a04"/><stop offset="100%" stop-color="#422006"/>
+        </linearGradient>
       </defs>
     `;
 
@@ -2024,6 +2033,157 @@ export class RpgView {
         `<rect x="${swordX - 36}" y="${swordY - 12}" width="72" height="18" rx="6" fill="#0f172a" stroke="#bae6fd" stroke-width="4" />` +
         `<polygon points="${swordX - 24},${swordY + 4} ${swordX + 24},${swordY + 4} ${swordX + 34},${swordY + 114} ${swordX + 18},${swordY + 130} ${swordX + 28},${swordY + 152} ${swordX},${swordY + 196} ${swordX - 28},${swordY + 152} ${swordX - 18},${swordY + 130} ${swordX - 34},${swordY + 114}" fill="url(#rpg-ice-g)" stroke="#0f172a" stroke-width="6" stroke-linejoin="round" />` +
         `<line x1="${swordX}" y1="${swordY + 12}" x2="${swordX}" y2="${swordY + 178}" stroke="#ffffff" stroke-width="6" stroke-linecap="round" />` +
+        `</g>`
+      );
+    } else if (b.visualTheme === 'magma_anvil') {
+      // 7. Nvl 35 — EL CRISOL DE ESCORIA (T-Shape 3x3): Obsidian Furnace-Rook + Chained Hammer-Anvil
+      out.push(
+        // T-shape obsidian fortress: top bar (3x1) + central stem (1x2)
+        `<path d="M ${bx + 8} ${by + 10} L ${bx + 292} ${by + 10} L ${bx + 292} ${by + 96} L ${bx + 198} ${by + 96} L ${bx + 198} ${by + 292} L ${bx + 102} ${by + 292} L ${bx + 102} ${by + 96} L ${bx + 8} ${by + 96} Z" fill="url(#rpg-magma-g)" stroke="#f97316" stroke-width="6" stroke-linejoin="round" />` +
+        // Glowing magma crucible vents & furnace grate
+        `<rect x="${bx + 30}" y="${by + 30}" width="240" height="44" rx="8" fill="#1c1917" stroke="#fb923c" stroke-width="4" />` +
+        `<rect x="${bx + 46}" y="${by + 42}" width="64" height="20" rx="4" fill="#f97316" />` +
+        `<rect x="${bx + 190}" y="${by + 42}" width="64" height="20" rx="4" fill="#f97316" />` +
+        `<circle cx="${cx}" cy="${by + 152}" r="30" fill="url(#rpg-sun-core)" stroke="#111" stroke-width="5" />` +
+        `<path d="M ${cx - 26} ${by + 216} L ${cx + 26} ${by + 216} L ${cx + 36} ${by + 266} L ${cx - 36} ${by + 266} Z" fill="#ea580c" stroke="#111" stroke-width="5" />`
+      );
+      // Articulated Suspended Chained Hammer-Anvil
+      out.push(
+        `<g transform="rotate(${swing.toFixed(1)} ${cx} ${by + 96})">` +
+        `<line x1="${cx}" y1="${by + 96}" x2="${cx}" y2="${by + 220}" stroke="#d4d4d8" stroke-width="9" stroke-dasharray="12 7" />` +
+        `<path d="M ${cx - 72} ${by + 214} L ${cx + 72} ${by + 214} L ${cx + 56} ${by + 270} L ${cx - 56} ${by + 270} Z" fill="url(#rpg-iron-g)" stroke="#f97316" stroke-width="6" stroke-linejoin="round" />` +
+        `</g>`
+      );
+    } else if (b.visualTheme === 'obsidian_colossus') {
+      // 8. Nvl 40 — IGNIS, EL SEÑOR DE LA FRAGUA (4x3): Molten-Iron Warhorse + Magma Flail (L) + Lance-Tongs (R)
+      out.push(
+        `<rect x="${bx + 12}" y="${by + 16}" width="${bw - 24}" height="${bh - 28}" rx="22" fill="url(#rpg-magma-g)" stroke="#ea580c" stroke-width="7" />` +
+        // Armored warhorse crest & molten chest furnace
+        `<path d="M ${cx - 95} ${by + 26} L ${cx} ${by + 4} L ${cx + 95} ${by + 26} L ${cx + 72} ${by + 116} L ${cx - 72} ${by + 116} Z" fill="url(#rpg-iron-g)" stroke="#111" stroke-width="6" />` +
+        `<ellipse cx="${cx - 32}" cy="${by + 68}" rx="18" ry="10" fill="#fde047" stroke="#ea580c" stroke-width="4" />` +
+        `<ellipse cx="${cx + 32}" cy="${by + 68}" rx="18" ry="10" fill="#fde047" stroke="#ea580c" stroke-width="4" />` +
+        `<rect x="${cx - 110}" y="${by + 142}" width="220" height="96" rx="16" fill="#1c1917" stroke="#f97316" stroke-width="5" />` +
+        `<path d="M ${cx - 88} ${by + 168} L ${cx + 88} ${by + 168} M ${cx - 88} ${by + 194} L ${cx + 88} ${by + 194} M ${cx - 88} ${by + 220} L ${cx + 88} ${by + 220}" stroke="#fb923c" stroke-width="7" stroke-linecap="round" />`
+      );
+      // Left Articulated Magma Flail
+      const lx = bx + 18;
+      const ly = by + bh * 0.48;
+      out.push(
+        `<g transform="rotate(${(-swing).toFixed(1)} ${lx} ${ly})">` +
+        `<line x1="${lx}" y1="${ly}" x2="${lx - 58}" y2="${ly + 88}" stroke="#a8a29e" stroke-width="9" stroke-dasharray="12 6" />` +
+        `<circle cx="${lx - 66}" cy="${ly + 100}" r="34" fill="url(#rpg-sun-core)" stroke="#111" stroke-width="6" />` +
+        `</g>`
+      );
+      // Right Articulated Glowing Lance-Tongs
+      const rx = bx + bw - 18;
+      const ry = by + bh * 0.48;
+      out.push(
+        `<g transform="rotate(${swing.toFixed(1)} ${rx} ${ry})">` +
+        `<line x1="${rx}" y1="${ry - 85}" x2="${rx}" y2="${ry + 120}" stroke="#f97316" stroke-width="14" stroke-linecap="round" />` +
+        `<polygon points="${rx},${ry + 158} ${rx - 26},${ry + 98} ${rx + 26},${ry + 98}" fill="#fde047" stroke="#111" stroke-width="5" />` +
+        `</g>`
+      );
+    } else if (b.visualTheme === 'coral_leviathan') {
+      // 9. Nvl 45 — EL VIGÍA DEL ABISMO (Hollow 3x3 Monolith): 8 outer solid cells + hollow glowing center eye + Anchor-Harpoon
+      out.push(
+        `<path d="M ${bx + 8} ${by + 8} H ${bx + 292} V ${by + 292} H ${bx + 8} Z M ${bx + 106} ${by + 106} V ${by + 194} H ${bx + 194} V ${by + 106} Z" fill="url(#rpg-abyss-g)" fill-rule="evenodd" stroke="#2dd4bf" stroke-width="6" stroke-linejoin="round" />` +
+        // Bioluminescent coral veins around outer ring
+        `<rect x="${bx + 24}" y="${by + 24}" width="56" height="56" rx="10" fill="rgba(45,212,191,0.22)" stroke="#5eead4" stroke-width="4" />` +
+        `<rect x="${bx + 220}" y="${by + 24}" width="56" height="56" rx="10" fill="rgba(45,212,191,0.22)" stroke="#5eead4" stroke-width="4" />` +
+        `<rect x="${bx + 24}" y="${by + 220}" width="56" height="56" rx="10" fill="rgba(45,212,191,0.22)" stroke="#5eead4" stroke-width="4" />` +
+        `<rect x="${bx + 220}" y="${by + 220}" width="56" height="56" rx="10" fill="rgba(45,212,191,0.22)" stroke="#5eead4" stroke-width="4" />` +
+        // Hollow center safe-zone abyssal iris ring (non-blocking)
+        `<circle cx="${cx}" cy="${cy}" r="38" fill="rgba(45, 212, 191, 0.14)" stroke="#2dd4bf" stroke-width="5" stroke-dasharray="10 6" />`
+      );
+      // Articulated Giant Anchor-Harpoon
+      const ax = bx + bw - 14;
+      const ay = by + bh * 0.5;
+      out.push(
+        `<g transform="rotate(${swing.toFixed(1)} ${ax} ${ay})">` +
+        `<line x1="${ax}" y1="${ay - 90}" x2="${ax}" y2="${ay + 125}" stroke="#5eead4" stroke-width="12" stroke-linecap="round" />` +
+        `<path d="M ${ax - 44} ${ay + 82} Q ${ax} ${ay + 148} ${ax + 44} ${ay + 82}" fill="none" stroke="#2dd4bf" stroke-width="11" stroke-linecap="round" />` +
+        `<polygon points="${ax},${ay + 146} ${ax - 18},${ay + 112} ${ax + 18},${ay + 112}" fill="#e0f2fe" stroke="#111" stroke-width="4" />` +
+        `</g>`
+      );
+    } else if (b.visualTheme === 'abyssal_kraken') {
+      // 10. Nvl 50 — LEVIATÁN, EL REY MAREA (7-cell Giant L in 4x4): Serpentine Emperor + Black Coral Trident + Tide Orb
+      out.push(
+        `<path d="M ${bx + 10} ${by + 10} L ${bx + 94} ${by + 10} L ${bx + 94} ${by + 306} L ${bx + 390} ${by + 306} L ${bx + 390} ${by + 390} L ${bx + 10} ${by + 390} Z" fill="url(#rpg-abyss-g)" stroke="#2dd4bf" stroke-width="7" stroke-linejoin="round" />` +
+        // Serpent head at top-left [0,0] + bioluminescent dorsal scales along the L
+        `<circle cx="${bx + 52}" cy="${by + 56}" r="34" fill="#134e4a" stroke="#5eead4" stroke-width="5" />` +
+        `<circle cx="${bx + 40}" cy="${by + 48}" r="7" fill="#fde047" />` +
+        `<circle cx="${bx + 64}" cy="${by + 48}" r="7" fill="#fde047" />` +
+        `<circle cx="${bx + 52}" cy="${by + 150}" r="16" fill="#2dd4bf" opacity="0.7" />` +
+        `<circle cx="${bx + 52}" cy="${by + 250}" r="16" fill="#a855f7" opacity="0.7" />` +
+        `<circle cx="${bx + 150}" cy="${by + 348}" r="16" fill="#2dd4bf" opacity="0.7" />` +
+        `<circle cx="${bx + 250}" cy="${by + 348}" r="16" fill="#a855f7" opacity="0.7" />` +
+        `<circle cx="${bx + 348}" cy="${by + 348}" r="18" fill="#5eead4" opacity="0.85" />`
+      );
+      // Floating Tide Orb + Articulated Black Coral Trident
+      const ox = bx + 220;
+      const oy = by + 160 + Math.sin(tSec * 3) * 10;
+      out.push(
+        `<circle cx="${ox}" cy="${oy.toFixed(1)}" r="34" fill="rgba(45, 212, 191, 0.32)" stroke="#5eead4" stroke-width="5" />` +
+        `<g transform="rotate(${swing.toFixed(1)} ${bx + 94} ${by + 200})">` +
+        `<line x1="${bx + 94}" y1="${by + 90}" x2="${bx + 94}" y2="${by + 310}" stroke="#0f172a" stroke-width="14" stroke-linecap="round" />` +
+        `<path d="M ${bx + 68} ${by + 114} L ${bx + 68} ${by + 74} M ${bx + 94} ${by + 108} L ${bx + 94} ${by + 58} M ${bx + 120} ${by + 114} L ${bx + 120} ${by + 74} M ${bx + 66} ${by + 102} L ${bx + 122} ${by + 102}" stroke="#2dd4bf" stroke-width="8" stroke-linecap="round" />` +
+        `</g>`
+      );
+    } else if (b.visualTheme === 'brass_pendulum') {
+      // 11. Nvl 55 — EL AUTÓMATA PENDULAR (2x4 Vertical): Brass Gear Automaton + Minutero & Horario Blades
+      const handAng = ((b.clockAngleIndex || 0) * 45 + (b.phase === 'execute' ? 30 : 0)) % 360;
+      out.push(
+        `<rect x="${bx + 14}" y="${by + 14}" width="${bw - 28}" height="${bh - 28}" rx="20" fill="url(#rpg-brass-g)" stroke="#111" stroke-width="7" />` +
+        // Automaton clockface torso & electric blue core
+        `<circle cx="${cx}" cy="${by + 150}" r="66" fill="#0f172a" stroke="#fde047" stroke-width="6" />` +
+        `<circle cx="${cx}" cy="${by + 150}" r="50" fill="none" stroke="#3b82f6" stroke-width="4" stroke-dasharray="10 8" />` +
+        `<circle cx="${cx}" cy="${by + 150}" r="18" fill="#60a5fa" stroke="#ffffff" stroke-width="4" />` +
+        // Brass head & glowing cobalt visor
+        `<rect x="${cx - 46}" y="${by + 30}" width="92" height="44" rx="10" fill="#18181b" stroke="#facc15" stroke-width="5" />` +
+        `<rect x="${cx - 30}" y="${by + 46}" width="60" height="12" rx="4" fill="#38bdf8" />` +
+        // Lower pendulum gear housing
+        `<circle cx="${cx}" cy="${by + 304}" r="42" fill="#27272a" stroke="#ca8a04" stroke-width="6" stroke-dasharray="14 8" />`
+      );
+      // Articulated Minutero & Horario Clock-Hand Blades
+      out.push(
+        `<g transform="rotate(${handAng} ${cx} ${by + 150})">` +
+        `<polygon points="${cx - 10},${by + 150} ${cx + 10},${by + 150} ${cx},${by + 20}" fill="#60a5fa" stroke="#111" stroke-width="4" />` +
+        `</g>` +
+        `<g transform="rotate(${(handAng + 135) % 360} ${cx} ${by + 150})">` +
+        `<polygon points="${cx - 12},${by + 150} ${cx + 12},${by + 150} ${cx},${by + 58}" fill="#fde047" stroke="#111" stroke-width="4" />` +
+        `</g>`
+      );
+    } else if (b.visualTheme === 'grand_chronometer') {
+      // 12. Nvl 60 — CHRONOS, EL GRAN ARQUITECTO (4x4 Massive): Gilded Mechanical Queen + Astrolabe + Compass-Sword & Steam Cannon
+      const astroSpin = (tSec * 40) % 360;
+      out.push(
+        `<rect x="${bx + 18}" y="${by + 42}" width="${bw - 36}" height="${bh - 58}" rx="28" fill="url(#rpg-brass-g)" stroke="#111" stroke-width="8" />` +
+        `<rect x="${bx + 48}" y="${by + 84}" width="${bw - 96}" height="${bh - 130}" rx="20" fill="#0f172a" stroke="#3b82f6" stroke-width="6" />` +
+        // Spinning Astrolabe Crown & Chrono Core
+        `<g transform="translate(${cx} ${cy})">` +
+        `<circle r="92" fill="none" stroke="#facc15" stroke-width="6" stroke-dasharray="22 12" transform="rotate(${astroSpin.toFixed(0)})" />` +
+        `<circle r="64" fill="rgba(59, 130, 246, 0.25)" stroke="#60a5fa" stroke-width="5" stroke-dasharray="14 10" transform="rotate(${(-astroSpin * 1.4).toFixed(0)})" />` +
+        `<circle r="28" fill="#93c5fd" stroke="#ffffff" stroke-width="5" />` +
+        `</g>` +
+        // Mechanical Queen Crown spikes
+        `<path d="M ${cx - 88} ${by + 62} L ${cx - 104} ${by + 8} L ${cx - 42} ${by + 36} L ${cx} ${by + 2} L ${cx + 42} ${by + 36} L ${cx + 104} ${by + 8} L ${cx + 88} ${by + 62} Z" fill="url(#rpg-gold-g)" stroke="#111" stroke-width="6" stroke-linejoin="round" />`
+      );
+      // Left Articulated Giant Compass-Sword
+      const lx = bx + 20;
+      const ly = by + bh * 0.52;
+      out.push(
+        `<g transform="rotate(${(-swing).toFixed(1)} ${lx} ${ly})">` +
+        `<polygon points="${lx - 14},${ly - 70} ${lx + 14},${ly - 70} ${lx + 24},${ly + 140} ${lx},${ly + 186} ${lx - 24},${ly + 140}" fill="#60a5fa" stroke="#111" stroke-width="6" />` +
+        `<circle cx="${lx}" cy="${ly - 70}" r="22" fill="#facc15" stroke="#111" stroke-width="5" />` +
+        `</g>`
+      );
+      // Right Articulated Chrono Steam Cannon
+      const rx = bx + bw - 20;
+      const ry = by + bh * 0.52;
+      out.push(
+        `<g transform="rotate(${swing.toFixed(1)} ${rx} ${ry})">` +
+        `<rect x="${rx - 26}" y="${ry - 48}" width="52" height="148" rx="14" fill="url(#rpg-iron-g)" stroke="#facc15" stroke-width="6" />` +
+        `<circle cx="${rx}" cy="${ry + 98}" r="20" fill="#38bdf8" stroke="#ffffff" stroke-width="4" />` +
         `</g>`
       );
     }

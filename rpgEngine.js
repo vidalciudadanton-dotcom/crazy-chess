@@ -256,8 +256,8 @@ export class RpgEngine {
         level: bDef.level,
         tier: bDef.tier,
         biomeId: bDef.biomeId,
-        warnColor: biome.warnColor,
-        warnBg: biome.warnBg,
+        warnColor: bDef.warnColor || biome.warnColor,
+        warnBg: bDef.warnBg || biome.warnBg,
         hp: bDef.hp,
         maxHp: bDef.hp,
         atk: bDef.atk,
@@ -287,6 +287,9 @@ export class RpgEngine {
         weaponProgress: 0,
         hitFlashTimer: 0,
         stunTimer: 0,
+        clockAngleIndex: 0,
+        pendingChainSteps: [],
+        extraRoamPauseSec: 0,
       };
     }
   }
@@ -1943,9 +1946,17 @@ export class RpgEngine {
         b.dangerSquares = plan.dangerSquares;
         b.leapTarget = plan.leapTarget || null;
         b.ramTarget = plan.ramTarget || null;
+        b.pendingChainSteps = plan.chainSteps || [];
+        b.extraRoamPauseSec = plan.extraRoamPauseSec || 0;
         b.strikeApplied = false;
         b.phaseTimer = attack.telegraphSec;
         b.weaponProgress = 0;
+
+        // Leviatán's Rejilla de Marea triggers a lateral current shift before impact
+        if (attack.pattern === 'tide_grid') {
+          const dir = this.hazardState?.type === 'abyss' ? this.hazardState.dir : 1;
+          this._applyAbyssCurrent(dir);
+        }
 
         this.onEvent({ type: 'bossWarn', boss: b, attack });
       }
@@ -1992,6 +2003,25 @@ export class RpgEngine {
           b.x = b.leapTarget.x;
           b.y = b.leapTarget.y;
         }
+
+        // Continue multi-step Boss chains (Doble Salto, División del Compás, Sobrecarga Crono)
+        if (b.pendingChainSteps && b.pendingChainSteps.length > 0) {
+          const nextStep = b.pendingChainSteps.shift();
+          b.phase = 'warn';
+          b.bodyCollisionActive = false;
+          b.dangerSquares = nextStep.dangerSquares || [];
+          b.leapTarget = nextStep.leapTarget || null;
+          b.ramTarget = nextStep.ramTarget || null;
+          b.strikeApplied = false;
+          b.phaseTimer = nextStep.telegraphSec || 0.7;
+          b.weaponProgress = 0;
+          if (b.activeAttack && nextStep.executeSec) {
+            b.activeAttack = { ...b.activeAttack, executeSec: nextStep.executeSec };
+          }
+          this.onEvent({ type: 'bossWarn', boss: b, attack: b.activeAttack });
+          return;
+        }
+
         b.phase = 'roam';
         b.bodyCollisionActive = true;
         b.activeAttack = null;
@@ -1999,7 +2029,8 @@ export class RpgEngine {
         b.leapTarget = null;
         b.ramTarget = null;
         b.weaponProgress = 0;
-        b.phaseTimer = b.roamDurationSec;
+        b.phaseTimer = b.roamDurationSec + (b.extraRoamPauseSec || 0);
+        b.extraRoamPauseSec = 0;
         this._ensurePlayerNotTrapped();
       }
     }
@@ -2082,12 +2113,14 @@ export class RpgEngine {
     const pr = this.player.r;
     const pc = this.player.c;
     const sqMap = new Map();
-    const addSq = (r, c) => {
-      if (inBounds(r, c)) sqMap.set(`${r},${c}`, { r, c });
+    const addSq = (r, c, label = null) => {
+      if (inBounds(r, c)) sqMap.set(`${r},${c}`, label ? { r, c, label } : { r, c });
     };
 
     let leapTarget = null;
     let ramTarget = null;
+    let chainSteps = [];
+    let extraRoamPauseSec = 0;
 
     switch (attack.pattern) {
       case 'corridor_4x5': {
@@ -2213,6 +2246,225 @@ export class RpgEngine {
         break;
       }
 
+      /* ---- Biomes 4-6 Bespoke Boss Attacks (Levels 35, 40, 45, 50, 55, 60) ---- */
+
+      case 'seismic_forge': {
+        // Nvl 35 — El Crisol de Escoria: 3x2 crater in front of Boss leaving 3s embers
+        const baseR = anchor.r + b.height <= 6 ? anchor.r + b.height : Math.max(0, anchor.r - 2);
+        const startC = Math.max(0, Math.min(5, anchor.c));
+        for (let r = baseR; r < baseR + 2; r++) {
+          for (let c = startC; c < startC + 3; c++) addSq(r, c);
+        }
+        break;
+      }
+
+      case 'star_sparks': {
+        // Nvl 35 — El Crisol de Escoria: 8 alternating squares around its body (leaving safe diagonal corridors)
+        const bodySet = new Set(b.cells.map(([dr, dc]) => `${anchor.r + dr},${anchor.c + dc}`));
+        const ring = [];
+        for (let r = anchor.r - 1; r <= anchor.r + b.height; r++) {
+          for (let c = anchor.c - 1; c <= anchor.c + b.width; c++) {
+            if (!inBounds(r, c) || bodySet.has(`${r},${c}`)) continue;
+            // Alternating parity leaves clean diagonal safe corridors
+            if ((r + c) % 2 === 0) ring.push({ r, c });
+          }
+        }
+        for (let i = 0; i < Math.min(8, ring.length); i++) {
+          addSq(ring[i].r, ring[i].c);
+        }
+        break;
+      }
+
+      case 'flail_outer_ring': {
+        // Nvl 40 — Ignis: 1-square outer ring around its 4x3 body (forces jumping ONTO Ignis!)
+        const bodySet = new Set(b.cells.map(([dr, dc]) => `${anchor.r + dr},${anchor.c + dc}`));
+        for (let r = anchor.r - 1; r <= anchor.r + b.height; r++) {
+          for (let c = anchor.c - 1; c <= anchor.c + b.width; c++) {
+            if (inBounds(r, c) && !bodySet.has(`${r},${c}`)) addSq(r, c);
+          }
+        }
+        break;
+      }
+
+      case 'volcanic_double_leap': {
+        // Nvl 40 — Ignis: Two consecutive 3x3 L-offset leaps marked with numbered '1' and '2'
+        const x1 = Math.max(0, Math.min(8 - b.width, pc - 1));
+        const y1 = Math.max(0, Math.min(8 - b.height, pr - 1));
+        const x2 = Math.max(0, Math.min(8 - b.width, x1 + (x1 < 2 ? 2 : -2)));
+        const y2 = Math.max(0, Math.min(8 - b.height, y1 + (y1 < 3 ? 2 : -2)));
+        leapTarget = { x: x1, y: y1 };
+        for (let r = y1; r < y1 + 3; r++) {
+          for (let c = x1; c < x1 + 3; c++) addSq(r, c, '1');
+        }
+        const step2Squares = [];
+        for (let r = y2; r < y2 + 3; r++) {
+          for (let c = x2; c < x2 + 3; c++) {
+            if (inBounds(r, c)) step2Squares.push({ r, c, label: '2' });
+          }
+        }
+        chainSteps.push({
+          dangerSquares: step2Squares,
+          leapTarget: { x: x2, y: y2 },
+          telegraphSec: 0.78,
+          executeSec: 0.36,
+        });
+        break;
+      }
+
+      case 'anchor_harpoon': {
+        // Nvl 45 — El Vigía del Abismo: 2-wide straight harpoon beam to edge, then reels Boss rapidly to impact
+        const horiz = Math.abs(pc - (anchor.c + 1)) >= Math.abs(pr - (anchor.r + 1));
+        if (horiz) {
+          const dir = pc >= anchor.c + 1 ? 1 : -1;
+          const baseR = Math.max(0, Math.min(6, anchor.r + 1));
+          for (let c = anchor.c + (dir > 0 ? b.width : -1); inBounds(baseR, c); c += dir) {
+            addSq(baseR, c);
+            addSq(baseR + 1, c);
+          }
+          ramTarget = { x: dir > 0 ? 8 - b.width : 0, y: anchor.r };
+        } else {
+          const dir = pr >= anchor.r + 1 ? 1 : -1;
+          const baseC = Math.max(0, Math.min(6, anchor.c + 1));
+          for (let r = anchor.r + (dir > 0 ? b.height : -1); inBounds(r, baseC); r += dir) {
+            addSq(r, baseC);
+            addSq(r, baseC + 1);
+          }
+          ramTarget = { x: anchor.c, y: dir > 0 ? 8 - b.height : 0 };
+        }
+        break;
+      }
+
+      case 'abyssal_pressure': {
+        // Nvl 45 — El Vigía del Abismo: floods entire board EXCEPT its hollow center eye (anchor.r+1, anchor.c+1)!
+        const eyeR = anchor.r + 1;
+        const eyeC = anchor.c + 1;
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            if (r === eyeR && c === eyeC) continue;
+            addSq(r, c);
+          }
+        }
+        break;
+      }
+
+      case 'tide_grid': {
+        // Nvl 50 — Leviatán: alternating grid rows & columns lit with '!'
+        const parity = (this.boss?.attackIndex || 0) % 2;
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            if (r % 2 === parity || c % 2 === parity) addSq(r, c);
+          }
+        }
+        break;
+      }
+
+      case 'abyssal_trident_arc': {
+        // Nvl 50 — Leviatán: sweeps half the arena (180° semicircle) forcing crossing over its L-body
+        const sweepBottom = pr >= 4;
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            const dist = Math.hypot(r - 3.5, c - 3.5);
+            if (dist <= 4.4 && (sweepBottom ? r >= 4 : r <= 3)) {
+              addSq(r, c);
+            }
+          }
+        }
+        break;
+      }
+
+      case 'clock_hands_sweep': {
+        // Nvl 55 — El Autómata Pendular: two rotating rays stepping 45° each pulse around its torso
+        const DIRS_8 = [
+          [-1, 0], [-1, 1], [0, 1], [1, 1],
+          [1, 0], [1, -1], [0, -1], [-1, -1],
+        ];
+        const cr = Math.min(7, anchor.r + 1);
+        const cc = Math.min(7, anchor.c + 1);
+        const idx1 = (b.clockAngleIndex || 0) % 8;
+        const idx2 = (idx1 + 3) % 8; // Minute & Hour hands at distinct angles
+        b.clockAngleIndex = (idx1 + 1) % 8;
+        for (const [dr, dc] of [DIRS_8[idx1], DIRS_8[idx2]]) {
+          let r = cr + dr;
+          let c = cc + dc;
+          while (inBounds(r, c)) {
+            addSq(r, c);
+            r += dr;
+            c += dc;
+          }
+        }
+        break;
+      }
+
+      case 'escape_leap_2x4': {
+        // Nvl 55 — El Autómata Pendular: fast mechanical leap onto a marked 2x4 zone
+        const lx = Math.max(0, Math.min(8 - b.width, pc));
+        const ly = Math.max(0, Math.min(8 - b.height, pr - 1));
+        leapTarget = { x: lx, y: ly };
+        for (let r = ly; r < ly + b.height; r++) {
+          for (let c = lx; c < lx + b.width; c++) addSq(r, c);
+        }
+        break;
+      }
+
+      case 'compass_division': {
+        // Nvl 60 — Chronos: 2-wide crossed diagonals dividing board into 4 sectors, then detonating 3 of 4 sectors
+        for (let i = 0; i < 8; i++) {
+          addSq(i, i);
+          addSq(i, i + 1);
+          addSq(i, 7 - i);
+          addSq(i, 6 - i);
+        }
+        const safeSector = Math.floor(Math.random() * 4);
+        const sectors = [
+          (r, c) => r < 4 && c < 4,
+          (r, c) => r < 4 && c >= 4,
+          (r, c) => r >= 4 && c < 4,
+          (r, c) => r >= 4 && c >= 4,
+        ];
+        const sectorSquares = [];
+        for (let s = 0; s < 4; s++) {
+          if (s === safeSector) continue;
+          for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+              if (sectors[s](r, c)) sectorSquares.push({ r, c });
+            }
+          }
+        }
+        chainSteps.push({
+          dangerSquares: sectorSquares,
+          telegraphSec: 1.05,
+          executeSec: 0.4,
+        });
+        break;
+      }
+
+      case 'chrono_overdrive': {
+        // Nvl 60 — Chronos: 3 rapid thrusts followed by a long vulnerable cooldown pause (+1.8s)
+        const buildThrust = (rowTarget, colTarget) => {
+          const arr = [];
+          for (let c = Math.max(0, colTarget - 1); c <= Math.min(7, colTarget + 1); c++) {
+            for (let r = Math.max(0, rowTarget - 1); r <= Math.min(7, rowTarget + 1); r++) {
+              arr.push({ r, c });
+            }
+          }
+          return arr;
+        };
+        const t1 = buildThrust(pr, pc);
+        t1.forEach((sq) => addSq(sq.r, sq.c, '1'));
+        chainSteps.push({
+          dangerSquares: buildThrust(Math.max(1, Math.min(6, pr)), Math.max(1, Math.min(6, pc + (pc < 4 ? 2 : -2)))).map((sq) => ({ ...sq, label: '2' })),
+          telegraphSec: 0.65,
+          executeSec: 0.3,
+        });
+        chainSteps.push({
+          dangerSquares: buildThrust(Math.max(1, Math.min(6, pr + (pr < 4 ? 2 : -2))), pc).map((sq) => ({ ...sq, label: '3' })),
+          telegraphSec: 0.65,
+          executeSec: 0.3,
+        });
+        extraRoamPauseSec = 1.8;
+        break;
+      }
+
       default:
         break;
     }
@@ -2221,6 +2473,8 @@ export class RpgEngine {
       dangerSquares: Array.from(sqMap.values()),
       leapTarget,
       ramTarget,
+      chainSteps,
+      extraRoamPauseSec,
     };
   }
 
@@ -2252,7 +2506,14 @@ export class RpgEngine {
     }
 
     // 2. Apply special biome post-effects
-    if (attack.pattern === 'frost_x_beams') {
+    if (attack.pattern === 'seismic_forge') {
+      // Crisol de Escoria leaves 3s active magma embers in its 3x2 crater
+      if (this.hazardState && this.hazardState.type === 'volcano') {
+        this.hazardState.phase = 'active';
+        this.hazardState.squares = b.dangerSquares.map((sq) => ({ r: sq.r, c: sq.c }));
+        this.hazardState.timer = attack.emberDurationSec || 3.0;
+      }
+    } else if (attack.pattern === 'frost_x_beams') {
       const dur = attack.freezeDurationSec || 3.0;
       for (let i = 0; i < b.dangerSquares.length; i++) {
         const sq = b.dangerSquares[i];
