@@ -975,18 +975,20 @@
           <div class="rpg-hub-currencies">
             <span class="rpg-currency-pill is-gold" title="Oro acumulado">🪙 <strong id="rpg-hub-gold">0</strong></span>
             <span class="rpg-currency-pill is-coins" title="Skill Coins acumuladas">✨ <strong id="rpg-hub-coins">0</strong></span>
+            <span class="rpg-currency-pill is-mana" title="Cores de Maná acumulados">💎 <strong id="rpg-hub-mana">0</strong></span>
             <span id="rpg-hub-progress" class="rpg-currency-pill is-progress">0/30 niveles</span>
             <button id="btn-rpg-reset-save" class="btn btn-ghost btn-sm" type="button" title="Reiniciar progreso RPG">🗑 Reiniciar</button>
             <button id="btn-rpg-hub-menu" class="btn btn-secondary" type="button">← Menú</button>
           </div>
         </div>
 
-        <!-- 4 Hub Navigation Tabs -->
+        <!-- 5 Hub Navigation Tabs -->
         <nav class="rpg-hub-tabs" role="tablist" aria-label="Secciones RPG">
           <button class="rpg-hub-tab-btn is-active" data-tab="world" type="button" role="tab">🌍 World</button>
           <button class="rpg-hub-tab-btn" data-tab="inventory" type="button" role="tab">🎒 Inventario</button>
           <button class="rpg-hub-tab-btn" data-tab="upgrades" type="button" role="tab">🌿 Upgrades</button>
           <button class="rpg-hub-tab-btn" data-tab="shop" type="button" role="tab">🛒 Shop</button>
+          <button class="rpg-hub-tab-btn" data-tab="spells" type="button" role="tab">🔮 Hechizos</button>
         </nav>
 
         <!-- TAB 1: WORLD (3 Biomes · 30 Levels) -->
@@ -1015,12 +1017,14 @@
           </div>
         </div>
 
-        <!-- TAB 4: SHOP (Ready for Phase 4) -->
+        <!-- TAB 4: SHOP -->
         <div class="rpg-hub-panel hidden" data-tab-panel="shop">
-          <div id="rpg-shop-root" class="rpg-placeholder-card">
-            <h2>🛒 Tienda Dinámica por Bioma</h2>
-            <p>Gasta tu <strong>Oro 🪙</strong> en equipo y habilidades desbloqueadas según el bioma alcanzado (Fase 4).</p>
-          </div>
+          <div id="rpg-shop-root" class="rpg-placeholder-card"></div>
+        </div>
+
+        <!-- TAB 5: HECHIZOS (Forja Arcana · Cores de Maná) -->
+        <div class="rpg-hub-panel hidden" data-tab-panel="spells">
+          <div id="rpg-spells-root" class="rpg-placeholder-card"></div>
         </div>
       </div>
     </section>
@@ -1077,6 +1081,10 @@
                 </div>
               </div>
             </div>
+
+            <!-- 3 Equipped Active Spells Bar below the board -->
+            <div id="rpg-spell-aim-banner" class="rpg-spell-aim-banner hidden" role="status"></div>
+            <div id="rpg-spell-bar" class="rpg-spell-bar" aria-label="Barra de hechizos equipados"></div>
           </div>
 
           <!-- Right: Hero Stats, Arena Selector & 6-Enemy Bestiary -->

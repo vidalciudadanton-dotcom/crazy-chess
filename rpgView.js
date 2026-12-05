@@ -17,23 +17,29 @@ import {
   RPG_EQUIPMENT_SLOTS,
   RPG_LEVELS,
   RPG_SHOP_ITEMS,
+  RPG_SPELLS,
   RPG_UPGRADE_NODES,
   buyRpgShopItem,
   buyRpgUpgrade,
   canBuyUpgradeNode,
   claimLevelVictory,
+  computeEffectiveSpellStats,
   computeLevelRewards,
   computeRpgPlayerStats,
+  craftRpgSpell,
   equipRpgItem,
+  equipRpgSpell,
   getHighestUnlockedBiomeIndex,
   getRpgBiomeDef,
   getRpgLevelDef,
   getRpgShopItem,
+  getRpgSpellDef,
   getUpgradeNodeCost,
   loadRpgSave,
   resetRpgSave,
   saveRpgSave,
   unequipRpgSlot,
+  unequipRpgSpellSlot,
 } from './rpgData.js';
 import { RpgEngine } from './rpgEngine.js';
 import { soundEngine } from './soundEngine.js';
@@ -61,7 +67,8 @@ export class RpgView {
     this.onOpenHubView = typeof options.onOpenHubView === 'function' ? options.onOpenHubView : () => {};
 
     this.save = loadRpgSave();
-    this.activeHubTab = 'world'; // 'world' | 'inventory' | 'upgrades' | 'shop'
+    this.activeHubTab = 'world'; // 'world' | 'inventory' | 'upgrades' | 'shop' | 'spells'
+    this.activeInventorySubTab = 'items'; // 'items' | 'spells'
     this.selectedUpgradeId = 'hp_1';
     this.treeZoom = 1.0;
     this.lastVictoryReward = null;
@@ -79,9 +86,20 @@ export class RpgView {
     this.playerNode = null;
     this.activePieceStyle = this.getPieceStyle();
 
+    // Active Spell Targeting & Dynamic Hover/Touch Preview State
+    this.aimingSpellSlot = null; // 0 | 1 | 2 | null
+    this.hoverSquare = null; // { r, c } | null
+    this._touchAiming = false;
+    this._spellBtnNodes = [];
+
     this._boundLoop = this._loop.bind(this);
     this._boundVisibility = this._onVisibilityChange.bind(this);
     this._boundPointerDown = this._onBoardPointerDown.bind(this);
+    this._boundPointerMove = this._onBoardPointerMove.bind(this);
+    this._boundPointerUp = this._onBoardPointerUp.bind(this);
+    this._boundPointerLeave = this._onBoardPointerLeave.bind(this);
+    this._boundKeyDown = this._onBattleKeyDown.bind(this);
+    this._boundDocPointerDown = this._onDocumentPointerDown.bind(this);
   }
 
   /* ========================================================================
@@ -111,12 +129,14 @@ export class RpgView {
     const s = this.save;
     const goldEl = document.getElementById('rpg-hub-gold');
     const coinsEl = document.getElementById('rpg-hub-coins');
+    const manaEl = document.getElementById('rpg-hub-mana');
     const progEl = document.getElementById('rpg-hub-progress');
     if (goldEl) goldEl.textContent = String(s.gold);
     if (coinsEl) coinsEl.textContent = String(s.skillCoins);
+    if (manaEl) manaEl.textContent = String(s.manaCores || 0);
     if (progEl) progEl.textContent = `${s.clearedLevels.length}/${RPG_LEVELS.length} niveles`;
 
-    // Sync 4 Hub tabs
+    // Sync 5 Hub tabs
     document.querySelectorAll('.rpg-hub-tab-btn').forEach((btn) => {
       btn.classList.toggle('is-active', btn.dataset.tab === this.activeHubTab);
     });
@@ -132,6 +152,8 @@ export class RpgView {
       this._renderUpgradesTab();
     } else if (this.activeHubTab === 'shop') {
       this._renderShopTab();
+    } else if (this.activeHubTab === 'spells') {
+      this._renderSpellsTab();
     }
   }
 
@@ -140,6 +162,40 @@ export class RpgView {
     if (!root) return;
     const s = this.save;
     const stats = computeRpgPlayerStats(s);
+    const equippedSpellCount = (s.equippedSpells || []).filter(Boolean).length;
+
+    root.className = 'rpg-inv-layout';
+    root.innerHTML = '';
+
+    // Sub-tab switcher: Objetos vs Hechizos (up to 3 equipped)
+    const subTabs = document.createElement('div');
+    subTabs.className = 'rpg-inv-subtabs';
+    const itemsTabBtn = document.createElement('button');
+    itemsTabBtn.type = 'button';
+    itemsTabBtn.className = `rpg-subtab-btn ${this.activeInventorySubTab === 'items' ? 'is-active' : ''}`;
+    itemsTabBtn.textContent = '🎒 Objetos';
+    itemsTabBtn.addEventListener('click', () => {
+      soundEngine.playClick();
+      this.activeInventorySubTab = 'items';
+      this._renderInventoryTab();
+    });
+
+    const spellsTabBtn = document.createElement('button');
+    spellsTabBtn.type = 'button';
+    spellsTabBtn.className = `rpg-subtab-btn ${this.activeInventorySubTab === 'spells' ? 'is-active' : ''}`;
+    spellsTabBtn.textContent = `🔮 Hechizos (${equippedSpellCount}/3)`;
+    spellsTabBtn.addEventListener('click', () => {
+      soundEngine.playClick();
+      this.activeInventorySubTab = 'spells';
+      this._renderInventoryTab();
+    });
+    subTabs.append(itemsTabBtn, spellsTabBtn);
+    root.appendChild(subTabs);
+
+    if (this.activeInventorySubTab === 'spells') {
+      this._renderInventorySpellsSection(root, s, stats);
+      return;
+    }
 
     const rangeLabel =
       stats.orthoRange >= 2 && stats.diagRange >= 2
@@ -147,9 +203,7 @@ export class RpgView {
         : stats.orthoRange >= 2
           ? '2× Recta + 1× Diag.'
           : '1× (8 dirs)';
-
-    root.className = 'rpg-inv-layout';
-    root.innerHTML = '';
+    const spellCdPct = Math.round((1 - stats.spellCooldownMult) * 100);
 
     // 1. Live Hero Stats Summary Card
     const statsCard = document.createElement('div');
@@ -163,6 +217,7 @@ export class RpgView {
       `<div class="rpg-stat-pill"><span>⛓️ Combo</span><strong>${stats.comboCharges} (${stats.comboWindowSec.toFixed(1)}s)</strong></div>` +
       `<div class="rpg-stat-pill"><span>💨 Knockback</span><strong>1 (fijo)</strong></div>` +
       `<div class="rpg-stat-pill"><span>🧭 Alcance</span><strong>${rangeLabel}</strong></div>` +
+      `<div class="rpg-stat-pill"><span>🔮 Poder Mágico</span><strong>+${stats.spellDamageBonus} · -${spellCdPct}% CD</strong></div>` +
       `<div class="rpg-stat-pill"><span>🧊 Anti-Hielo</span><strong>${stats.iceImmune ? 'SÍ' : 'No'}</strong></div>` +
       `</div>`;
     root.appendChild(statsCard);
@@ -247,6 +302,182 @@ export class RpgView {
       bagCard.appendChild(bagGrid);
     }
     root.appendChild(bagCard);
+  }
+
+  _renderInventorySpellsSection(root, s, stats) {
+    // 1. 3 Active Spell Slots (1, 2, 3)
+    const slotsCard = document.createElement('div');
+    slotsCard.className = 'rpg-hud-card';
+    const slotsHead = document.createElement('span');
+    slotsHead.className = 'field-label';
+    slotsHead.textContent = 'Ranuras Activas de Combate (Atajos 1, 2 y 3)';
+    slotsCard.appendChild(slotsHead);
+
+    const slotsGrid = document.createElement('div');
+    slotsGrid.className = 'rpg-spell-slots-grid';
+    for (let idx = 0; idx < 3; idx++) {
+      const spellId = s.equippedSpells?.[idx] || null;
+      const spell = spellId ? getRpgSpellDef(spellId) : null;
+      const eff = spell ? computeEffectiveSpellStats(spell, stats) : null;
+      const box = document.createElement('div');
+      box.className = `rpg-slot-card ${spell ? 'is-filled' : 'is-empty'}`;
+      box.innerHTML =
+        `<div class="rpg-slot-top"><span>Ranura ${idx + 1}</span><span class="rpg-key-chip">${idx + 1}</span></div>` +
+        (spell
+          ? `<strong>${spell.icon} ${spell.name}</strong>` +
+            `<span class="rpg-item-stat">💥 Daño: <strong>${eff.damage}</strong> · ⏱ CD: <strong>${eff.cooldownSec.toFixed(1)}s</strong></span>` +
+            `<span class="rpg-item-stat">${spell.castSummary}</span>`
+          : `<strong>Vacía</strong><span class="rpg-item-stat">Equipa un hechizo forjado abajo</span>`);
+      if (spell) {
+        const unBtn = document.createElement('button');
+        unBtn.type = 'button';
+        unBtn.className = 'btn btn-ghost btn-sm';
+        unBtn.textContent = 'Quitar';
+        unBtn.addEventListener('click', () => {
+          soundEngine.playClick();
+          unequipRpgSpellSlot(s, idx);
+          this.renderHub();
+        });
+        box.appendChild(unBtn);
+      }
+      slotsGrid.appendChild(box);
+    }
+    slotsCard.appendChild(slotsGrid);
+    root.appendChild(slotsCard);
+
+    // 2. Crafted Spells Library
+    const owned = s.ownedSpells || [];
+    const libCard = document.createElement('div');
+    libCard.className = 'rpg-hud-card';
+    const libHead = document.createElement('span');
+    libHead.className = 'field-label';
+    libHead.textContent = `Hechizos Forjados (${owned.length}/${RPG_SPELLS.length})`;
+    libCard.appendChild(libHead);
+
+    if (owned.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'rpg-tip-text';
+      empty.textContent = 'Aún no has forjado ningún hechizo. Derrota Sub-Bosses (+1 💎) y Bosses (+3 💎) y visita la pestaña Hechizos.';
+      libCard.appendChild(empty);
+      const goBtn = document.createElement('button');
+      goBtn.type = 'button';
+      goBtn.className = 'btn btn-secondary btn-sm';
+      goBtn.textContent = '🔮 Ir a la Forja Arcana';
+      goBtn.addEventListener('click', () => {
+        soundEngine.playClick();
+        this.setHubTab('spells');
+      });
+      libCard.appendChild(goBtn);
+    } else {
+      const grid = document.createElement('div');
+      grid.className = 'rpg-spells-grid';
+      for (const id of owned) {
+        const spell = getRpgSpellDef(id);
+        if (!spell) continue;
+        const eff = computeEffectiveSpellStats(spell, stats);
+        const eqIdx = (s.equippedSpells || []).indexOf(spell.id);
+        const card = document.createElement('div');
+        card.className = `rpg-item-card ${eqIdx !== -1 ? 'is-equipped' : ''}`;
+        card.innerHTML =
+          `<div class="rpg-item-head"><span class="rpg-item-slot-tag">${spell.icon} ${spell.name}</span><span class="rpg-biome-badge">${eqIdx !== -1 ? `Ranura ${eqIdx + 1}` : 'En libro'}</span></div>` +
+          `<span class="rpg-item-stat">💥 Daño efectivo: <strong>${eff.damage}</strong> · ⏱ CD efectivo: <strong>${eff.cooldownSec.toFixed(1)}s</strong></span>` +
+          `<span class="rpg-item-stat">${spell.desc}</span>`;
+
+        const btnRow = document.createElement('div');
+        btnRow.className = 'rpg-spell-assign-row';
+        for (let slotIdx = 0; slotIdx < 3; slotIdx++) {
+          const isHere = eqIdx === slotIdx;
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = `btn btn-sm ${isHere ? 'btn-crazy' : 'btn-secondary'}`;
+          b.textContent = isHere ? `✓ R${slotIdx + 1}` : `Ranura ${slotIdx + 1}`;
+          b.disabled = isHere;
+          b.addEventListener('click', () => {
+            soundEngine.playClick();
+            equipRpgSpell(s, spell.id, slotIdx);
+            this.renderHub();
+          });
+          btnRow.appendChild(b);
+        }
+        card.appendChild(btnRow);
+        grid.appendChild(card);
+      }
+      libCard.appendChild(grid);
+    }
+    root.appendChild(libCard);
+  }
+
+  _renderSpellsTab() {
+    const root = document.getElementById('rpg-spells-root');
+    if (!root) return;
+    const s = this.save;
+    const stats = computeRpgPlayerStats(s);
+    const cores = Number(s.manaCores) || 0;
+
+    root.className = 'rpg-shop-layout';
+    root.innerHTML = '';
+
+    const intro = document.createElement('div');
+    intro.className = 'rpg-hud-card';
+    intro.innerHTML =
+      `<div class="rpg-world-levels-head">` +
+      `<span class="field-label">🔮 Forja Arcana · Hechizos Activos</span>` +
+      `<span class="rpg-currency-pill is-mana">💎 ${cores} Cores de Maná</span>` +
+      `</div>` +
+      `<p class="rpg-tip-text">Derrota por primera vez a cada <strong>Sub-Boss (+1 💎)</strong> y <strong>Boss de Bioma (+3 💎)</strong> para obtener Cores de Maná. Equipa hasta <strong>3 hechizos</strong> en Inventario → Hechizos. Su daño y cooldown escalan con tus mejoras mágicas y anillos.</p>`;
+    root.appendChild(intro);
+
+    const grid = document.createElement('div');
+    grid.className = 'rpg-spells-grid';
+
+    for (const spell of RPG_SPELLS) {
+      const owned = (s.ownedSpells || []).includes(spell.id);
+      const canAfford = cores >= spell.coreCost;
+      const eff = computeEffectiveSpellStats(spell, stats);
+
+      const card = document.createElement('div');
+      card.className = `rpg-item-card rpg-spell-card ${owned ? 'is-equipped' : ''}`;
+      card.style.setProperty('--spell-accent', spell.color);
+      card.innerHTML =
+        `<div class="rpg-item-head">` +
+        `<span class="rpg-item-slot-tag">${spell.icon} ${spell.name}</span>` +
+        `<span class="rpg-mana-cost">💎 ${spell.coreCost} ${spell.coreCost === 1 ? 'Core' : 'Cores'}</span>` +
+        `</div>` +
+        `<div class="rpg-spell-metrics">` +
+        `<span>💥 Daño: <strong>${eff.damage}</strong></span>` +
+        `<span>⏱ CD: <strong>${eff.cooldownSec.toFixed(1)}s</strong></span>` +
+        `</div>` +
+        `<span class="rpg-spell-cast-tag">${spell.castSummary}</span>` +
+        `<span class="rpg-item-stat">${spell.desc}</span>`;
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `btn btn-sm ${owned ? 'btn-ghost' : canAfford ? 'btn-crazy' : 'btn-secondary'}`;
+      if (owned) {
+        btn.textContent = '✓ Forjado · Equipar en Inventario';
+        btn.addEventListener('click', () => {
+          soundEngine.playClick();
+          this.activeInventorySubTab = 'spells';
+          this.setHubTab('inventory');
+        });
+      } else {
+        btn.textContent = canAfford
+          ? `🔮 Forjar (💎 ${spell.coreCost})`
+          : `Faltan ${spell.coreCost - cores} 💎`;
+        btn.disabled = !canAfford;
+        btn.addEventListener('click', () => {
+          const res = craftRpgSpell(s, spell.id);
+          if (res.ok) {
+            soundEngine.playRpgVictory();
+            this.renderHub();
+          }
+        });
+      }
+      card.appendChild(btn);
+      grid.appendChild(card);
+    }
+
+    root.appendChild(grid);
   }
 
   _renderUpgradesTab() {
@@ -487,7 +718,7 @@ export class RpgView {
           btn.innerHTML =
             `<div class="rpg-level-head"><span class="rpg-level-num">Nvl ${lvl.level}</span><span class="rpg-level-status">${!unlocked ? '🔒' : cleared ? '✓' : icon}</span></div>` +
             `<strong class="rpg-level-name">${lvl.name}</strong>` +
-            `<span class="rpg-level-reward">🪙 ${preview.gold}${preview.skillCoins > 0 ? ` · ✨ +${preview.skillCoins}` : ' (50%)'}</span>`;
+            `<span class="rpg-level-reward">🪙 ${preview.gold}${preview.skillCoins > 0 ? ` · ✨ +${preview.skillCoins}` : ' (50%)'}${preview.manaCores > 0 ? ` · 💎 +${preview.manaCores}` : ''}</span>`;
           btn.addEventListener('click', () => {
             if (!unlocked) return;
             soundEngine.playClick();
@@ -514,12 +745,14 @@ export class RpgView {
     this.engine = new RpgEngine({
       levelNumber,
       playerStats: computedStats,
+      equippedSpells: this.save.equippedSpells || [null, null, null],
       onEvent: (evt) => this._handleEngineEvent(evt),
     });
 
     this.onOpenBattleView();
     this._applyBiomeTheme();
     this._buildBoardDom();
+    this._buildSpellBar();
     this._syncBattleHeader();
     this._renderArenaPresetButtons();
     this._renderBestiaryLegend();
@@ -528,24 +761,29 @@ export class RpgView {
     this.isRunning = true;
     this.lastFrameTime = performance.now();
     document.addEventListener('visibilitychange', this._boundVisibility);
+    window.addEventListener('keydown', this._boundKeyDown);
+    document.addEventListener('pointerdown', this._boundDocPointerDown);
     this._renderFrame();
     this.rafId = requestAnimationFrame(this._boundLoop);
   }
 
   start(arenaId = 'arena_all_six') {
     this.stop();
+    this.save = loadRpgSave();
     this.activePieceStyle = this.getPieceStyle();
     this.lastVictoryReward = null;
     this._rewardClaimedForRun = false;
 
     this.engine = new RpgEngine({
       arenaId,
+      equippedSpells: this.save.equippedSpells || [null, null, null],
       onEvent: (evt) => this._handleEngineEvent(evt),
     });
 
     this.onOpenBattleView();
     this._applyBiomeTheme();
     this._buildBoardDom();
+    this._buildSpellBar();
     this._syncBattleHeader();
     this._renderArenaPresetButtons();
     this._renderBestiaryLegend();
@@ -554,6 +792,8 @@ export class RpgView {
     this.isRunning = true;
     this.lastFrameTime = performance.now();
     document.addEventListener('visibilitychange', this._boundVisibility);
+    window.addEventListener('keydown', this._boundKeyDown);
+    document.addEventListener('pointerdown', this._boundDocPointerDown);
     this._renderFrame();
     this.rafId = requestAnimationFrame(this._boundLoop);
   }
@@ -583,13 +823,19 @@ export class RpgView {
 
   stop() {
     this.isRunning = false;
+    this._clearSpellAim();
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
     document.removeEventListener('visibilitychange', this._boundVisibility);
+    window.removeEventListener('keydown', this._boundKeyDown);
+    document.removeEventListener('pointerdown', this._boundDocPointerDown);
     if (this.boardEl) {
       this.boardEl.removeEventListener('pointerdown', this._boundPointerDown);
+      this.boardEl.removeEventListener('pointermove', this._boundPointerMove);
+      this.boardEl.removeEventListener('pointerup', this._boundPointerUp);
+      this.boardEl.removeEventListener('pointerleave', this._boundPointerLeave);
     }
     this.entityNodes.clear();
     this.playerNode = null;
@@ -601,17 +847,23 @@ export class RpgView {
       this.start(arenaId || 'arena_all_six');
       return;
     }
+    this._clearSpellAim();
     this.lastVictoryReward = null;
     this._rewardClaimedForRun = false;
     this.activePieceStyle = this.getPieceStyle();
     if (!arenaId && this.engine.currentLevel) {
       this.save = loadRpgSave();
-      this.engine.loadLevel(this.engine.currentLevel.level, computeRpgPlayerStats(this.save));
+      this.engine.loadLevel(
+        this.engine.currentLevel.level,
+        computeRpgPlayerStats(this.save),
+        this.save.equippedSpells || [null, null, null]
+      );
     } else {
       const targetArena = arenaId || this.engine.arenaId;
       this.engine.loadArena(targetArena);
     }
     this._applyBiomeTheme();
+    this._buildSpellBar();
     this._syncBattleHeader();
     this._clearEntityNodes();
     this._renderArenaPresetButtons();
@@ -632,6 +884,7 @@ export class RpgView {
 
   togglePause() {
     if (!this.engine) return;
+    this._clearSpellAim();
     this.engine.togglePause();
     this.lastFrameTime = performance.now();
     this._syncHud();
@@ -680,7 +933,14 @@ export class RpgView {
         soundEngine.playRpgHit();
         break;
       case 'playerHurt':
+        this._clearSpellAim();
         soundEngine.playRpgPlayerHurt();
+        break;
+      case 'spellCast':
+        if (evt.spellId === 'frost_lance') soundEngine.playRpgIceFreeze();
+        else if (evt.spellId === 'ethereal_step') soundEngine.playRpgDash();
+        else if (evt.spellId === 'repulse_wave') soundEngine.playRpgKnockback();
+        else soundEngine.playRpgBossSlam();
         break;
       case 'enemyMoveStart':
         soundEngine.playMove();
@@ -704,6 +964,7 @@ export class RpgView {
         soundEngine.playRpgIceBreak();
         break;
       case 'victory':
+        this._clearSpellAim();
         soundEngine.playRpgVictory();
         if (this.engine.currentLevel && !this._rewardClaimedForRun) {
           this._rewardClaimedForRun = true;
@@ -716,6 +977,7 @@ export class RpgView {
         this._syncBannerOverlay();
         break;
       case 'defeat':
+        this._clearSpellAim();
         soundEngine.playGameOver();
         this._syncBannerOverlay();
         break;
@@ -771,6 +1033,9 @@ export class RpgView {
     boardEl.appendChild(entitiesLayer);
 
     boardEl.addEventListener('pointerdown', this._boundPointerDown);
+    boardEl.addEventListener('pointermove', this._boundPointerMove);
+    boardEl.addEventListener('pointerup', this._boundPointerUp);
+    boardEl.addEventListener('pointerleave', this._boundPointerLeave);
     this.boardEl = boardEl;
     this.overlaySvg = svg;
     this.entitiesLayer = entitiesLayer;
@@ -785,20 +1050,230 @@ export class RpgView {
     this.playerNode = null;
   }
 
+  _getSquareFromClientPoint(clientX, clientY) {
+    if (!this.boardEl) return null;
+    const rect = this.boardEl.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    const c = Math.floor(((clientX - rect.left) / rect.width) * 8);
+    const r = Math.floor(((clientY - rect.top) / rect.height) * 8);
+    if (r < 0 || r > 7 || c < 0 || c > 7) return null;
+    return { r, c };
+  }
+
+  _clearSpellAim() {
+    this.aimingSpellSlot = null;
+    this.hoverSquare = null;
+    this._touchAiming = false;
+    if (this.boardEl) {
+      this.boardEl.classList.remove('is-spell-aiming');
+    }
+    this._syncSpellBar();
+  }
+
+  _toggleSpellAim(slotIndex) {
+    if (!this.engine || this.engine.status !== 'playing') return;
+    if (this.aimingSpellSlot === slotIndex) {
+      this._clearSpellAim();
+      return;
+    }
+    if (!this.engine.canCastSpellSlot(slotIndex)) return;
+    soundEngine.unlock();
+    soundEngine.playClick();
+    this.aimingSpellSlot = slotIndex;
+    this._touchAiming = false;
+    const slot = this.engine.spellSlots[slotIndex];
+    // For self-cast spells (Onda Repulsora), immediately preview around the player
+    if (slot?.def?.targetMode === 'self' && this.engine.player) {
+      this.hoverSquare = { r: this.engine.player.r, c: this.engine.player.c };
+    } else {
+      this.hoverSquare = null;
+    }
+    if (this.boardEl) {
+      this.boardEl.classList.add('is-spell-aiming');
+    }
+    this._syncSpellBar();
+  }
+
+  _onBattleKeyDown(e) {
+    if (!this.isRunning || !this.engine || this.engine.status !== 'playing') return;
+    if (e.key === '1') {
+      this._toggleSpellAim(0);
+    } else if (e.key === '2') {
+      this._toggleSpellAim(1);
+    } else if (e.key === '3') {
+      this._toggleSpellAim(2);
+    } else if (e.key === 'Escape' && this.aimingSpellSlot !== null) {
+      this._clearSpellAim();
+    }
+  }
+
+  _onDocumentPointerDown(e) {
+    if (this.aimingSpellSlot === null) return;
+    const target = e.target;
+    if (this.boardEl && this.boardEl.contains(target)) return;
+    const spellBar = document.getElementById('rpg-spell-bar');
+    if (spellBar && spellBar.contains(target)) return;
+    const aimBanner = document.getElementById('rpg-spell-aim-banner');
+    if (aimBanner && aimBanner.contains(target)) return;
+    this._clearSpellAim();
+  }
+
   _onBoardPointerDown(e) {
     if (!this.engine || !this.boardEl) return;
     if (e.button !== undefined && e.button !== 0 && e.pointerType !== 'touch') return;
     if (this.engine.status !== 'playing') return;
 
-    const rect = this.boardEl.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return;
-
-    const c = Math.floor(((e.clientX - rect.left) / rect.width) * 8);
-    const r = Math.floor(((e.clientY - rect.top) / rect.height) * 8);
-    if (r < 0 || r > 7 || c < 0 || c > 7) return;
+    const sq = this._getSquareFromClientPoint(e.clientX, e.clientY);
+    if (!sq) return;
 
     soundEngine.unlock();
-    this.engine.requestPlayerMove(r, c);
+
+    // Active Spell Targeting mode
+    if (this.aimingSpellSlot !== null) {
+      if (e.pointerType === 'touch') {
+        // Mobile touch: press & drag across the board to preview AoE, release to cast
+        e.preventDefault();
+        this._touchAiming = true;
+        this.hoverSquare = sq;
+        if (this.boardEl.setPointerCapture) {
+          try {
+            this.boardEl.setPointerCapture(e.pointerId);
+          } catch {
+            // Ignore capture errors
+          }
+        }
+        return;
+      }
+
+      // Mouse / pen click: confirm cast on valid square (or cancel if invalid)
+      const castOk = this.engine.castSpell(this.aimingSpellSlot, sq.r, sq.c);
+      if (castOk) {
+        this._clearSpellAim();
+      } else {
+        this._clearSpellAim();
+      }
+      return;
+    }
+
+    this.engine.requestPlayerMove(sq.r, sq.c);
+  }
+
+  _onBoardPointerMove(e) {
+    if (!this.engine || !this.boardEl || this.aimingSpellSlot === null) return;
+    if (this.engine.status !== 'playing') return;
+    if (e.pointerType === 'touch' && !this._touchAiming) return;
+    if (e.pointerType === 'touch') e.preventDefault();
+    this.hoverSquare = this._getSquareFromClientPoint(e.clientX, e.clientY);
+  }
+
+  _onBoardPointerUp(e) {
+    if (!this._touchAiming || this.aimingSpellSlot === null || !this.engine) return;
+    this._touchAiming = false;
+    const sq = this._getSquareFromClientPoint(e.clientX, e.clientY) || this.hoverSquare;
+    if (sq && this.engine.status === 'playing') {
+      this.engine.castSpell(this.aimingSpellSlot, sq.r, sq.c);
+    }
+    this._clearSpellAim();
+  }
+
+  _onBoardPointerLeave() {
+    if (this._touchAiming) return;
+    if (this.aimingSpellSlot !== null) {
+      const slot = this.engine?.spellSlots?.[this.aimingSpellSlot];
+      if (slot?.def?.targetMode === 'self' && this.engine?.player) {
+        this.hoverSquare = { r: this.engine.player.r, c: this.engine.player.c };
+      } else {
+        this.hoverSquare = null;
+      }
+    }
+  }
+
+  _buildSpellBar() {
+    const bar = document.getElementById('rpg-spell-bar');
+    if (!bar || !this.engine) return;
+    bar.replaceChildren();
+    this._spellBtnNodes = [];
+    this._lastBannerSpellSlot = undefined;
+
+    for (let i = 0; i < 3; i++) {
+      const slot = this.engine.spellSlots[i];
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `rpg-spell-btn ${slot ? '' : 'is-empty'}`;
+      if (slot) {
+        btn.style.setProperty('--spell-accent', slot.def.color);
+        btn.title = `${slot.def.name} · Daño ${slot.damage} · CD ${slot.cooldownSec.toFixed(1)}s — ${slot.def.desc}`;
+        btn.innerHTML =
+          `<div class="rpg-spell-btn-cd-fill" style="height: 0%"></div>` +
+          `<div class="rpg-spell-btn-top"><span class="rpg-key-chip">${i + 1}</span><span class="rpg-spell-btn-cd-label">Listo</span></div>` +
+          `<div class="rpg-spell-btn-main"><span class="rpg-spell-btn-icon">${slot.def.icon}</span><strong class="rpg-spell-btn-name">${slot.def.shortName}</strong></div>` +
+          `<span class="rpg-spell-btn-sub">💥 ${slot.damage} · ⏱ ${slot.cooldownSec.toFixed(1)}s</span>`;
+        btn.addEventListener('click', () => this._toggleSpellAim(i));
+      } else {
+        btn.disabled = true;
+        btn.innerHTML =
+          `<div class="rpg-spell-btn-top"><span class="rpg-key-chip">${i + 1}</span><span class="rpg-spell-btn-cd-label">Vacía</span></div>` +
+          `<div class="rpg-spell-btn-main"><span class="rpg-spell-btn-icon">🔒</span><strong class="rpg-spell-btn-name">Sin Hechizo</strong></div>` +
+          `<span class="rpg-spell-btn-sub">Equipa en Inventario</span>`;
+      }
+      bar.appendChild(btn);
+      this._spellBtnNodes.push({
+        btn,
+        cdFillEl: btn.querySelector('.rpg-spell-btn-cd-fill'),
+        cdLabelEl: btn.querySelector('.rpg-spell-btn-cd-label'),
+      });
+    }
+    this._syncSpellBar();
+  }
+
+  _syncSpellBar() {
+    if (!this.engine) return;
+    const banner = document.getElementById('rpg-spell-aim-banner');
+
+    for (let i = 0; i < 3; i++) {
+      const slot = this.engine.spellSlots[i];
+      const node = this._spellBtnNodes[i];
+      if (!node || !slot) continue;
+
+      const onCd = slot.cooldownTimer > 0;
+      const isAiming = this.aimingSpellSlot === i;
+      if (isAiming && onCd) {
+        this.aimingSpellSlot = null;
+        this.hoverSquare = null;
+      }
+
+      node.btn.classList.toggle('is-aiming', this.aimingSpellSlot === i);
+      node.btn.classList.toggle('is-cooldown', onCd);
+      node.btn.classList.toggle('is-ready', !onCd);
+      node.btn.disabled = onCd || this.engine.status !== 'playing';
+
+      if (node.cdFillEl) {
+        const pct = onCd ? Math.min(100, (slot.cooldownTimer / Math.max(0.1, slot.cooldownSec)) * 100) : 0;
+        node.cdFillEl.style.height = `${pct.toFixed(1)}%`;
+      }
+      if (node.cdLabelEl) {
+        node.cdLabelEl.textContent = onCd
+          ? `${slot.cooldownTimer.toFixed(1)}s`
+          : this.aimingSpellSlot === i
+            ? 'Apuntando'
+            : 'Listo';
+      }
+    }
+
+    if (banner && this._lastBannerSpellSlot !== this.aimingSpellSlot) {
+      this._lastBannerSpellSlot = this.aimingSpellSlot;
+      if (this.aimingSpellSlot !== null && this.engine.spellSlots[this.aimingSpellSlot]) {
+        const slot = this.engine.spellSlots[this.aimingSpellSlot];
+        banner.classList.remove('hidden');
+        banner.innerHTML =
+          `<span>${slot.def.icon} <strong>${slot.def.name}</strong> · ${slot.def.castSummary} (toca/desliza para previsualizar)</span>` +
+          `<button type="button" class="btn btn-ghost btn-sm" id="btn-rpg-cancel-spell">Cancelar</button>`;
+        const cancelBtn = document.getElementById('btn-rpg-cancel-spell');
+        if (cancelBtn) cancelBtn.onclick = () => this._clearSpellAim();
+      } else {
+        banner.classList.add('hidden');
+      }
+    }
   }
 
   /* ========================================================================
@@ -810,6 +1285,7 @@ export class RpgView {
     this._renderEntities();
     this._renderOverlaySvg();
     this._syncHud();
+    this._syncSpellBar();
   }
 
   _ensurePlayerNode() {
@@ -971,15 +1447,46 @@ export class RpgView {
       }
     }
 
-    // 1. Player valid 8-direction target hints
-    const validTargets = this.engine.getPlayerValidTargets();
-    for (let i = 0; i < validTargets.length; i++) {
-      const sq = validTargets[i];
-      const cx = sq.c * 100 + 50;
-      const cy = sq.r * 100 + 50;
-      const fill = ready ? 'rgba(129, 182, 76, 0.28)' : 'rgba(148, 163, 184, 0.16)';
-      const stroke = ready ? 'rgba(163, 230, 53, 0.65)' : 'rgba(148, 163, 184, 0.35)';
-      parts.push(`<circle cx="${cx}" cy="${cy}" r="14" fill="${fill}" stroke="${stroke}" stroke-width="3" />`);
+    // 1. Player valid 8-direction target hints (hidden while aiming a spell for visual clarity)
+    if (this.aimingSpellSlot === null) {
+      const validTargets = this.engine.getPlayerValidTargets();
+      for (let i = 0; i < validTargets.length; i++) {
+        const sq = validTargets[i];
+        const cx = sq.c * 100 + 50;
+        const cy = sq.r * 100 + 50;
+        const fill = ready ? 'rgba(129, 182, 76, 0.28)' : 'rgba(148, 163, 184, 0.16)';
+        const stroke = ready ? 'rgba(163, 230, 53, 0.65)' : 'rgba(148, 163, 184, 0.35)';
+        parts.push(`<circle cx="${cx}" cy="${cy}" r="14" fill="${fill}" stroke="${stroke}" stroke-width="3" />`);
+      }
+    } else {
+      // 1B. Active Spell Targeting — Valid Range Hints + Real-Time Hover/Touch AoE Preview
+      const spellValidCells = this.engine.getSpellValidTargets(this.aimingSpellSlot);
+      for (let i = 0; i < spellValidCells.length; i++) {
+        const sq = spellValidCells[i];
+        parts.push(
+          `<rect x="${sq.c * 100 + 6}" y="${sq.r * 100 + 6}" width="88" height="88" rx="8" fill="rgba(56, 189, 248, 0.14)" stroke="rgba(125, 211, 252, 0.55)" stroke-width="3" stroke-dasharray="10 6" />`
+        );
+      }
+
+      const activeSlot = this.engine.spellSlots[this.aimingSpellSlot];
+      const aimSq =
+        this.hoverSquare ||
+        (activeSlot?.def?.targetMode === 'self' ? { r: p.r, c: p.c } : null);
+
+      if (aimSq) {
+        const preview = this.engine.getSpellPreview(this.aimingSpellSlot, aimSq.r, aimSq.c);
+        if (preview) {
+          const accent = preview.valid ? preview.spellDef.color : '#ef4444';
+          const fillOp = preview.valid ? '0.32' : '0.26';
+          for (let i = 0; i < preview.affectedSquares.length; i++) {
+            const sq = preview.affectedSquares[i];
+            const isCenter = sq.r === preview.targetR && sq.c === preview.targetC;
+            parts.push(
+              `<rect x="${sq.c * 100 + 3}" y="${sq.r * 100 + 3}" width="94" height="94" rx="10" fill="${accent}" fill-opacity="${isCenter ? '0.44' : fillOp}" stroke="${accent}" stroke-width="${isCenter ? 7 : 4}" ${preview.valid ? '' : 'stroke-dasharray="12 8"'} />`
+            );
+          }
+        }
+      }
     }
 
     // 2. Player Input Buffer pre-selected square
@@ -1017,6 +1524,11 @@ export class RpgView {
         const rad = 20 + (1 - alpha) * 48;
         parts.push(
           `<circle cx="${cx}" cy="${cy}" r="${rad.toFixed(1)}" fill="rgba(239, 68, 68, ${(alpha * 0.35).toFixed(2)})" stroke="#f87171" stroke-width="8" stroke-dasharray="18 10" opacity="${alpha.toFixed(2)}" />`
+        );
+      } else if (fx.type === 'spell_cell_fx') {
+        const col = fx.color || '#38bdf8';
+        parts.push(
+          `<rect x="${fx.c * 100 + 4}" y="${fx.r * 100 + 4}" width="92" height="92" rx="10" fill="${col}" fill-opacity="${(alpha * 0.52).toFixed(2)}" stroke="#ffffff" stroke-width="5" opacity="${alpha.toFixed(2)}" />`
         );
       }
     }
@@ -1431,10 +1943,11 @@ export class RpgView {
       if (subEl) {
         if (lvl && rew) {
           const coinsTxt = rew.skillCoins > 0 ? ` · ✨ +${rew.skillCoins} Skill Coins` : ' · Repetición (50% Oro)';
+          const manaTxt = rew.manaCores > 0 ? ` · 💎 +${rew.manaCores} ${rew.manaCores === 1 ? 'Core de Maná' : 'Cores de Maná'}` : '';
           const unlockTxt = rew.unlockedBiomeId
             ? ` · ¡Nuevo Bioma desbloqueado!`
             : '';
-          subEl.textContent = `🪙 +${rew.gold} Oro${coinsTxt}${unlockTxt}`;
+          subEl.textContent = `🪙 +${rew.gold} Oro${coinsTxt}${manaTxt}${unlockTxt}`;
         } else {
           subEl.textContent = `Derrotaste a ${this.engine.kills} enemigos en ${this.engine.elapsedSec.toFixed(1)} s.`;
         }

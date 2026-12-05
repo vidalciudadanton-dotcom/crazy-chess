@@ -13,12 +13,14 @@
 
 import {
   RPG_PLAYER_BASE,
+  computeEffectiveSpellStats,
   getEnemyScalingForLevel,
   getRpgArenaPreset,
   getRpgBiomeDef,
   getRpgBossDef,
   getRpgEnemyDef,
   getRpgLevelDef,
+  getRpgSpellDef,
 } from './rpgData.js';
 
 const MAX_DT = 0.1;
@@ -67,11 +69,15 @@ export class RpgEngine {
     this.currentLevel = null; // levelDef when playing campaign level, null in Free Arena
     this.biomeId = 'field';
     this.playerOverrides = options.playerStats ? { ...options.playerStats } : {};
+    this.equippedSpellIds = Array.isArray(options.equippedSpells)
+      ? [0, 1, 2].map((i) => options.equippedSpells[i] || null)
+      : [null, null, null];
 
     this.status = 'playing'; // 'playing' | 'paused' | 'victory' | 'defeat'
     this.elapsedSec = 0;
     this.kills = 0;
     this.player = null;
+    this.spellSlots = [null, null, null];
     this.enemies = [];
     this.boss = null;
     this.frozenTiles = new Map(); // "r,c" -> { r, c, ttl }
@@ -85,10 +91,13 @@ export class RpgEngine {
     }
   }
 
-  loadLevel(levelNumber, playerStatsOverride = null) {
+  loadLevel(levelNumber, playerStatsOverride = null, equippedSpellsOverride = null) {
     const levelDef = getRpgLevelDef(levelNumber);
     this.currentLevel = levelDef;
     this.biomeId = levelDef.biomeId;
+    if (Array.isArray(equippedSpellsOverride)) {
+      this.equippedSpellIds = [0, 1, 2].map((i) => equippedSpellsOverride[i] || null);
+    }
     const statsOverride = playerStatsOverride ? { ...playerStatsOverride } : this.playerOverrides;
     const scaling = getEnemyScalingForLevel(levelDef.level);
     this.enemyScaling = scaling;
@@ -166,6 +175,22 @@ export class RpgEngine {
       moveAnim: null,
       bufferedTarget: null,
     };
+
+    // Build 3 Active Spell Slots with live scaled damage & cooldown
+    this.spellSlots = [0, 1, 2].map((slotIndex) => {
+      const spellId = this.equippedSpellIds[slotIndex];
+      const def = spellId ? getRpgSpellDef(spellId) : null;
+      if (!def) return null;
+      const eff = computeEffectiveSpellStats(def, stats);
+      return {
+        slotIndex,
+        id: def.id,
+        def,
+        damage: eff.damage,
+        cooldownSec: eff.cooldownSec,
+        cooldownTimer: 0,
+      };
+    });
 
     this.enemies = [];
     const usedSquares = new Set([`${this.player.r},${this.player.c}`]);
@@ -657,6 +682,319 @@ export class RpgEngine {
   }
 
   /* ========================================================================
+     Active Spells — Geometry Preview & Real-Time Casting
+     ======================================================================== */
+
+  canCastSpellSlot(slotIndex) {
+    if (this.status !== 'playing' || !this.player) return false;
+    const slot = this.spellSlots[slotIndex];
+    return Boolean(slot && slot.cooldownTimer <= 0);
+  }
+
+  getSpellValidTargets(slotIndex) {
+    const slot = this.spellSlots[slotIndex];
+    if (!slot || !this.player) return [];
+    const p = this.player;
+    const mode = slot.def.targetMode;
+    const out = [];
+
+    if (mode === 'adjacent_dir') {
+      for (const [dr, dc] of KING_DELTAS) {
+        const nr = p.r + dr;
+        const nc = p.c + dc;
+        if (inBounds(nr, nc)) out.push({ r: nr, c: nc });
+      }
+    } else if (mode === 'self') {
+      out.push({ r: p.r, c: p.c });
+    } else if (mode === 'free_range_3') {
+      for (let r = Math.max(0, p.r - 3); r <= Math.min(7, p.r + 3); r++) {
+        for (let c = Math.max(0, p.c - 3); c <= Math.min(7, p.c + 3); c++) {
+          if (r === p.r && c === p.c) continue;
+          if (this._isSquareFreeForTeleport(r, c)) out.push({ r, c });
+        }
+      }
+    } else if (mode === 'single_target') {
+      for (let i = 0; i < this.enemies.length; i++) {
+        out.push({ r: this.enemies[i].r, c: this.enemies[i].c });
+      }
+      if (this.boss && this.boss.hp > 0) {
+        const seen = new Set(out.map((sq) => `${sq.r},${sq.c}`));
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            if (!seen.has(`${r},${c}`) && this._getBossCellKindAt(r, c) === 'body') {
+              out.push({ r, c });
+            }
+          }
+        }
+      }
+    }
+    return out;
+  }
+
+  _isSquareFreeForTeleport(r, c) {
+    if (!inBounds(r, c)) return false;
+    if (this._getEnemyAt(r, c)) return false;
+    if (this.iceBlocks.some((b) => b.r === r && b.c === c)) return false;
+    if (this.boss && this.boss.hp > 0 && this._getBossCellKindAt(r, c)) return false;
+    return true;
+  }
+
+  /**
+   * Computes exact AoE preview geometry for a spell hovered/touched at (targetR, targetC).
+   */
+  getSpellPreview(slotIndex, targetR, targetC) {
+    const slot = this.spellSlots[slotIndex];
+    if (!slot || !this.player || !inBounds(targetR, targetC)) return null;
+    const p = this.player;
+    const def = slot.def;
+    const affected = [];
+    let valid = false;
+
+    if (def.id === 'fireball') {
+      valid = true;
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          const nr = targetR + dr;
+          const nc = targetC + dc;
+          if (inBounds(nr, nc)) affected.push({ r: nr, c: nc });
+        }
+      }
+    } else if (def.id === 'dimensional_slash') {
+      const dr = targetR - p.r;
+      const dc = targetC - p.c;
+      valid = Math.max(Math.abs(dr), Math.abs(dc)) === 1;
+      if (valid) {
+        let nr = p.r + dr;
+        let nc = p.c + dc;
+        while (inBounds(nr, nc)) {
+          affected.push({ r: nr, c: nc });
+          nr += dr;
+          nc += dc;
+        }
+      } else {
+        affected.push({ r: targetR, c: targetC });
+      }
+    } else if (def.id === 'repulse_wave') {
+      valid = targetR === p.r && targetC === p.c;
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          const nr = p.r + dr;
+          const nc = p.c + dc;
+          if (inBounds(nr, nc)) affected.push({ r: nr, c: nc });
+        }
+      }
+    } else if (def.id === 'frost_lance') {
+      const hasEnemy = Boolean(this._getEnemyAt(targetR, targetC));
+      const hasBoss = Boolean(this.boss && this.boss.hp > 0 && this._getBossCellKindAt(targetR, targetC) === 'body');
+      valid = hasEnemy || hasBoss;
+      affected.push({ r: targetR, c: targetC });
+    } else if (def.id === 'ethereal_step') {
+      const dist = Math.max(Math.abs(targetR - p.r), Math.abs(targetC - p.c));
+      valid = dist >= 1 && dist <= 3 && this._isSquareFreeForTeleport(targetR, targetC);
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          const nr = targetR + dr;
+          const nc = targetC + dc;
+          if (inBounds(nr, nc)) affected.push({ r: nr, c: nc });
+        }
+      }
+    } else if (def.id === 'solar_judgment') {
+      valid = true;
+      affected.push({ r: targetR, c: targetC });
+      for (const [dr, dc] of ORTHO_DIRS) {
+        for (let step = 1; step <= 3; step++) {
+          const nr = targetR + dr * step;
+          const nc = targetC + dc * step;
+          if (inBounds(nr, nc)) affected.push({ r: nr, c: nc });
+        }
+      }
+    }
+
+    return {
+      slot,
+      spellDef: def,
+      valid,
+      targetR,
+      targetC,
+      affectedSquares: affected,
+    };
+  }
+
+  castSpell(slotIndex, targetR, targetC) {
+    if (!this.canCastSpellSlot(slotIndex)) return false;
+    const preview = this.getSpellPreview(slotIndex, targetR, targetC);
+    if (!preview || !preview.valid) return false;
+
+    const slot = preview.slot;
+    const def = slot.def;
+    const dmg = slot.damage;
+    const p = this.player;
+
+    // Start individual spell cooldown (does NOT consume combo charges or trigger movement cooldown)
+    slot.cooldownTimer = slot.cooldownSec;
+
+    // Visual spell AoE flash on every affected square
+    for (let i = 0; i < preview.affectedSquares.length; i++) {
+      const sq = preview.affectedSquares[i];
+      this._addEffect('spell_cell_fx', {
+        r: sq.r,
+        c: sq.c,
+        color: def.color,
+        duration: 0.42,
+      });
+    }
+
+    // Special pre-damage action for Paso Etéreo: instant teleport without touching combo or movement CD
+    if (def.id === 'ethereal_step') {
+      p.moveAnim = null;
+      p.bufferedTarget = null;
+      p.r = targetR;
+      p.c = targetC;
+      this._addEffect('floating_text', {
+        r: targetR,
+        c: targetC,
+        text: '✨ Paso Etéreo',
+        color: def.color,
+        duration: 0.65,
+      });
+    }
+
+    // Determine damage squares (for repulse_wave & ethereal_step, exclude player's own square)
+    const hitSquares =
+      def.id === 'repulse_wave' || def.id === 'ethereal_step'
+        ? preview.affectedSquares.filter((sq) => !(sq.r === p.r && sq.c === p.c))
+        : preview.affectedSquares;
+
+    const hitKeys = new Set(hitSquares.map((sq) => `${sq.r},${sq.c}`));
+
+    // Break any Ice Blocks caught in spell AoE
+    for (let i = this.iceBlocks.length - 1; i >= 0; i--) {
+      const blk = this.iceBlocks[i];
+      if (hitKeys.has(`${blk.r},${blk.c}`)) {
+        this.iceBlocks.splice(i, 1);
+        this._addEffect('hit_spark', { r: blk.r, c: blk.c, duration: 0.28 });
+      }
+    }
+
+    // Damage standard enemies in affected squares
+    const enemiesToHit = this.enemies.filter((e) => hitKeys.has(`${e.r},${e.c}`));
+    for (let i = 0; i < enemiesToHit.length; i++) {
+      const e = enemiesToHit[i];
+      e.hp -= dmg;
+      e.hitFlashTimer = 0.24;
+      this._addEffect('hit_spark', { r: e.r, c: e.c, duration: 0.28 });
+      this._addEffect('floating_text', {
+        r: e.r,
+        c: e.c,
+        text: `-${dmg}`,
+        color: def.color,
+        duration: 0.68,
+      });
+
+      if (e.hp <= 0) {
+        this.enemies = this.enemies.filter((x) => x.uid !== e.uid);
+        this.kills++;
+        this._addEffect('kill_burst', { r: e.r, c: e.c, duration: 0.42 });
+        this.onEvent({ type: 'enemyKilled', enemy: e, r: e.r, c: e.c });
+      } else {
+        // Spell secondary effects on surviving enemies
+        if (def.id === 'frost_lance') {
+          if (e.state !== 'moving') {
+            e.stateTimer += 1.5;
+          }
+          this._addEffect('floating_text', {
+            r: e.r,
+            c: e.c,
+            text: '❄️ +1.5s',
+            color: '#7dd3fc',
+            duration: 0.7,
+          });
+        } else if (def.id === 'repulse_wave' && !e.knockbackImmune) {
+          const dr = Math.sign(e.r - p.r);
+          const dc = Math.sign(e.c - p.c);
+          const nr = e.r + dr;
+          const nc = e.c + dc;
+          if (
+            inBounds(nr, nc) &&
+            !this._isSquareOccupiedByOtherEnemy(nr, nc, e.uid) &&
+            !this._isSquareReservedByOtherEnemy(nr, nc, e.uid) &&
+            !this.iceBlocks.some((b) => b.r === nr && b.c === nc)
+          ) {
+            e.kbAnim = {
+              fromR: e.r,
+              fromC: e.c,
+              toR: nr,
+              toC: nc,
+              elapsed: 0,
+              duration: 0.16,
+            };
+            e.r = nr;
+            e.c = nc;
+            e.state = 'idle';
+            e.stateTimer = Math.max(0.65, e.cadenceSec * 0.5);
+            e.pathSquares = [];
+            this._addEffect('floating_text', {
+              r: nr,
+              c: nc,
+              text: 'KB!',
+              color: '#38bdf8',
+              duration: 0.55,
+            });
+          }
+        }
+      }
+    }
+
+    // Damage Boss exposed body cells caught in spell AoE
+    // Multi-cell spells deal full damage for the 1st Boss cell + 50% (rounded up) per extra cell hit
+    if (this.boss && this.boss.hp > 0) {
+      const bossHitCells = hitSquares.filter((sq) => this._getBossCellKindAt(sq.r, sq.c) === 'body');
+      if (bossHitCells.length > 0) {
+        const extraCells = bossHitCells.length - 1;
+        const totalBossDmg = dmg + extraCells * Math.ceil(dmg * 0.5);
+        this.boss.hp = Math.max(0, this.boss.hp - totalBossDmg);
+        this.boss.hitFlashTimer = 0.24;
+        const anchor = bossHitCells[0];
+        this._addEffect('hit_spark', { r: anchor.r, c: anchor.c, duration: 0.3 });
+        this._addEffect('floating_text', {
+          r: anchor.r,
+          c: anchor.c,
+          text: bossHitCells.length > 1 ? `-${totalBossDmg} (×${bossHitCells.length})` : `-${totalBossDmg}`,
+          color: def.color,
+          duration: 0.75,
+        });
+        if (def.id === 'frost_lance' && this.boss.phase === 'roam') {
+          this.boss.phaseTimer += 0.8;
+        }
+        this.onEvent({ type: 'bossHit', boss: this.boss, dmg: totalBossDmg, r: anchor.r, c: anchor.c });
+
+        if (this.boss.hp <= 0) {
+          this.kills++;
+          this._addEffect('kill_burst', { r: anchor.r, c: anchor.c, duration: 0.55 });
+          this.boss.dangerSquares = [];
+          this.boss = null;
+          this.onEvent({ type: 'enemyKilled', r: anchor.r, c: anchor.c });
+        }
+      }
+    }
+
+    this.onEvent({
+      type: 'spellCast',
+      spellId: def.id,
+      slotIndex,
+      targetR,
+      targetC,
+      affectedSquares: preview.affectedSquares,
+    });
+
+    if (this.enemies.length === 0 && !this.boss) {
+      this.status = 'victory';
+      this.onEvent({ type: 'victory', elapsedSec: this.elapsedSec, kills: this.kills });
+    }
+    return true;
+  }
+
+  /* ========================================================================
      Real-Time Update Loop (clamped deltaTime <= 0.1s)
      ======================================================================== */
 
@@ -686,6 +1024,14 @@ export class RpgEngine {
     }
     if (p.invulnTimer > 0) {
       p.invulnTimer = Math.max(0, p.invulnTimer - dt);
+    }
+
+    // 1B. Tick active spell cooldowns
+    for (let i = 0; i < this.spellSlots.length; i++) {
+      const slot = this.spellSlots[i];
+      if (slot && slot.cooldownTimer > 0) {
+        slot.cooldownTimer = Math.max(0, slot.cooldownTimer - dt);
+      }
     }
 
     // 2. Advance player movement interpolation

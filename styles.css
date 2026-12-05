@@ -6285,3 +6285,238 @@ body {
     height: 360px;
   }
 }
+
+/* ==========================================================================
+   Phase 5: Mana Cores, Arcane Forge (6 Spells), Dual Inventory & Battle Bar
+   ========================================================================== */
+
+.rpg-hub-tabs {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.rpg-currency-pill.is-mana {
+  border-color: rgba(56, 189, 248, 0.55);
+  background: rgba(14, 165, 233, 0.16);
+  color: #7dd3fc;
+}
+
+.rpg-inv-subtabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.rpg-subtab-btn {
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  font-weight: 800;
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.rpg-subtab-btn.is-active {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.72);
+  color: #e0f2fe;
+}
+
+.rpg-spell-slots-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.rpg-spells-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.rpg-spell-card {
+  border-top: 3px solid var(--spell-accent, #38bdf8);
+}
+
+.rpg-mana-cost {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #7dd3fc;
+  background: rgba(14, 165, 233, 0.18);
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.rpg-spell-metrics {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 0.78rem;
+  color: var(--text-primary);
+}
+
+.rpg-spell-cast-tag {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #fde047;
+}
+
+.rpg-spell-assign-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.rpg-key-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  font-size: 0.68rem;
+  font-weight: 900;
+  font-family: var(--font-mono);
+  color: #f4f4f5;
+}
+
+/* In-Battle 3-Spell Action Bar directly below the board */
+.rpg-spell-aim-banner {
+  width: 100%;
+  max-width: var(--board-size);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: rgba(14, 165, 233, 0.2);
+  border: 1px solid rgba(56, 189, 248, 0.7);
+  color: #e0f2fe;
+  font-size: 0.78rem;
+}
+
+.rpg-spell-bar {
+  width: 100%;
+  max-width: var(--board-size);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.rpg-spell-btn {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 2px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.1s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.rpg-spell-btn.is-ready {
+  border-color: var(--spell-accent, #38bdf8);
+}
+
+.rpg-spell-btn.is-ready:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 14px rgba(56, 189, 248, 0.25);
+}
+
+.rpg-spell-btn.is-aiming {
+  border-color: #fde047;
+  box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.35), 0 0 18px rgba(250, 204, 21, 0.45);
+  background: rgba(250, 204, 21, 0.14);
+}
+
+.rpg-spell-btn.is-cooldown,
+.rpg-spell-btn.is-empty {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.rpg-spell-btn-cd-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(15, 23, 42, 0.72);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.rpg-spell-btn-top,
+.rpg-spell-btn-main,
+.rpg-spell-btn-sub {
+  position: relative;
+  z-index: 2;
+}
+
+.rpg-spell-btn-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.rpg-spell-btn-cd-label {
+  font-size: 0.68rem;
+  font-weight: 800;
+  font-family: var(--font-mono);
+  color: #bae6fd;
+}
+
+.rpg-spell-btn-main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.rpg-spell-btn-icon {
+  font-size: 1.05rem;
+  line-height: 1;
+}
+
+.rpg-spell-btn-name {
+  font-size: 0.8rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rpg-spell-btn-sub {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+}
+
+/* Lock board touch-action while dragging a spell preview on mobile */
+.rpg-board.is-spell-aiming {
+  touch-action: none !important;
+  cursor: crosshair;
+}
+
+@media (max-width: 900px) {
+  .rpg-spells-grid,
+  .rpg-spell-slots-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .rpg-hub-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

@@ -812,9 +812,13 @@ export function computeLevelRewards(levelDef, isFirstClear) {
     fullSkillCoins = 1;
   }
 
+  const fullManaCores =
+    levelDef.kind === 'boss' ? 3 : levelDef.kind === 'subboss' ? 1 : 0;
+
   return {
     gold: isFirstClear ? fullGold : Math.floor(fullGold * 0.5),
     skillCoins: isFirstClear ? fullSkillCoins : 0,
+    manaCores: isFirstClear ? fullManaCores : 0,
     isFirstClear: Boolean(isFirstClear),
   };
 }
@@ -827,18 +831,20 @@ export const RPG_SAVE_KEY = 'crazychess.rpg.save.v1';
 
 export function createDefaultRpgSave() {
   return {
-    version: 2,
+    version: 3,
     highestUnlockedLevel: 1,
     clearedLevels: [],
     gold: 0,
     skillCoins: 0,
+    manaCores: 0,
     equipment: {
       weapon: null,
       armor: null,
       ring: null,
       relic: null,
     },
-    equippedSkills: [null, null, null, null],
+    ownedSpells: [],
+    equippedSpells: [null, null, null],
     ownedItems: [],
     upgrades: { core_awakening: 1 },
     selectedBiomeId: 'field',
@@ -865,25 +871,49 @@ export function loadRpgSave() {
     if ('atk_3' in mergedUpgrades) {
       delete mergedUpgrades.atk_3;
     }
+
+    const clearedLevels = Array.isArray(parsed.clearedLevels)
+      ? Array.from(new Set(parsed.clearedLevels.map((n) => Number(n)).filter((n) => n >= 1 && n <= RPG_LEVELS.length)))
+      : [];
+
+    // Retroactively award Mana Cores for previously cleared Sub-Bosses/Bosses on pre-v3 saves
+    let manaCores = Number(parsed.manaCores);
+    if (!Number.isFinite(manaCores)) {
+      manaCores = 0;
+      for (const lvlNum of clearedLevels) {
+        const def = RPG_LEVELS[lvlNum - 1];
+        if (def?.kind === 'boss') manaCores += 3;
+        else if (def?.kind === 'subboss') manaCores += 1;
+      }
+    }
+
+    const validSpellIds = new Set(RPG_SPELLS.map((sp) => sp.id));
+    const ownedSpells = Array.isArray(parsed.ownedSpells)
+      ? Array.from(new Set(parsed.ownedSpells.filter((id) => validSpellIds.has(id))))
+      : [];
+    const eqSpellsRaw = Array.isArray(parsed.equippedSpells) ? parsed.equippedSpells : [];
+    const equippedSpells = [0, 1, 2].map((i) => {
+      const id = eqSpellsRaw[i];
+      return id && ownedSpells.includes(id) ? id : null;
+    });
+
     return {
       ...base,
       ...parsed,
-      version: 2,
+      version: 3,
       highestUnlockedLevel: Math.max(1, Math.min(RPG_LEVELS.length, Number(parsed.highestUnlockedLevel) || 1)),
-      clearedLevels: Array.isArray(parsed.clearedLevels)
-        ? Array.from(new Set(parsed.clearedLevels.map((n) => Number(n)).filter((n) => n >= 1 && n <= RPG_LEVELS.length)))
-        : [],
+      clearedLevels,
       gold: Math.max(0, Math.floor(Number(parsed.gold) || 0)),
       skillCoins: Math.max(0, Math.floor(Number(parsed.skillCoins) || 0)),
+      manaCores: Math.max(0, Math.floor(manaCores)),
       equipment: {
         weapon: eqRaw.weapon || null,
         armor: eqRaw.armor || null,
         ring: eqRaw.ring || null,
         relic: eqRaw.relic || eqRaw.charm || null,
       },
-      equippedSkills: Array.isArray(parsed.equippedSkills)
-        ? [0, 1, 2, 3].map((i) => parsed.equippedSkills[i] ?? null)
-        : base.equippedSkills,
+      ownedSpells,
+      equippedSpells,
       ownedItems: Array.isArray(parsed.ownedItems) ? Array.from(new Set(parsed.ownedItems)) : [],
       upgrades: mergedUpgrades,
       selectedBiomeId: RPG_BIOMES[parsed.selectedBiomeId] ? parsed.selectedBiomeId : 'field',
@@ -921,6 +951,7 @@ export function claimLevelVictory(save, levelDef) {
 
   save.gold += rewards.gold;
   save.skillCoins += rewards.skillCoins;
+  save.manaCores = (Number(save.manaCores) || 0) + (rewards.manaCores || 0);
   saveRpgSave(save);
 
   return {
@@ -1142,6 +1173,34 @@ export const RPG_UPGRADE_NODES = [
     effect: { comboWindowDelta: 0.15 },
     desc: '+0.15 s de margen táctico en la ventana de Combo por rango.',
   },
+  {
+    id: 'spell_power',
+    name: 'Poder Arcano',
+    branch: 'vitality',
+    icon: '🔮',
+    x: 20,
+    y: 82,
+    requires: 'cd_2',
+    maxRank: 3,
+    baseCost: 3,
+    costStep: 2,
+    effect: { spellDamageBonus: 1 },
+    desc: '+1 de daño base a todos los Hechizos por rango.',
+  },
+  {
+    id: 'spell_haste',
+    name: 'Flujo de Maná',
+    branch: 'vitality',
+    icon: '⏳',
+    x: 80,
+    y: 82,
+    requires: 'combo_win_2',
+    maxRank: 3,
+    baseCost: 3,
+    costStep: 2,
+    effect: { spellCooldownMult: -0.08 },
+    desc: '-8 % al tiempo de Cooldown de todos los Hechizos por rango.',
+  },
 ];
 
 export function getUpgradeNodeCost(node, currentRank) {
@@ -1257,8 +1316,8 @@ export const RPG_SHOP_ITEMS = [
     biomeIndex: 2,
     price: 150,
     icon: '☀️',
-    stats: { comboWindowDelta: 0.25, cooldownDelta: -0.04 },
-    summary: '+0.25 s Ventana Combo · -0.04 s Cooldown',
+    stats: { comboWindowDelta: 0.25, cooldownDelta: -0.04, spellDamageBonus: 1 },
+    summary: '+0.25 s Ventana · -0.04 s CD · +1 Daño Hechizos',
   },
   {
     id: 'desert_relic',
@@ -1305,8 +1364,8 @@ export const RPG_SHOP_ITEMS = [
     biomeIndex: 3,
     price: 360,
     icon: '💎',
-    stats: { cooldownDelta: -0.06, comboWindowDelta: 0.25 },
-    summary: '-0.06 s Cooldown · +0.25 s Ventana Combo',
+    stats: { cooldownDelta: -0.06, comboWindowDelta: 0.25, spellDamageBonus: 2, spellCooldownMult: -0.1 },
+    summary: '-0.06 s CD · +0.25 s Ventana · +2 Daño Hechizos · -10 % CD Hechizos',
   },
   {
     id: 'snow_relic',
@@ -1386,6 +1445,8 @@ export function computeRpgPlayerStats(save) {
     iceImmune: false,
     relicFrostCombo: false,
     comboFinishCdRefundSec: 0,
+    spellDamageBonus: 0,
+    spellCooldownMult: 1,
   };
 
   if (!save) return out;
@@ -1399,6 +1460,8 @@ export function computeRpgPlayerStats(save) {
     if (eff.comboWindowDelta) out.comboWindowSec += eff.comboWindowDelta * mult;
     if (eff.comboMicroPauseDelta) out.comboMicroPauseSec += eff.comboMicroPauseDelta * mult;
     if (eff.comboFinishCdRefundSec) out.comboFinishCdRefundSec += eff.comboFinishCdRefundSec * mult;
+    if (eff.spellDamageBonus) out.spellDamageBonus += eff.spellDamageBonus * mult;
+    if (eff.spellCooldownMult) out.spellCooldownMult += eff.spellCooldownMult * mult;
     if (eff.orthoRange) out.orthoRange = Math.max(out.orthoRange, eff.orthoRange);
     if (eff.diagRange) out.diagRange = Math.max(out.diagRange, eff.diagRange);
     if (eff.iceImmune) out.iceImmune = true;
@@ -1428,19 +1491,169 @@ export function computeRpgPlayerStats(save) {
   out.comboWindowSec = Number(Math.max(1.0, Math.min(3.0, out.comboWindowSec)).toFixed(2));
   out.comboMicroPauseSec = Number(Math.max(0.05, out.comboMicroPauseSec).toFixed(2));
   out.comboFinishCdRefundSec = Number(Math.max(0, Math.min(0.6, out.comboFinishCdRefundSec)).toFixed(2));
+  out.spellDamageBonus = Math.max(0, Math.round(out.spellDamageBonus));
+  out.spellCooldownMult = Number(Math.max(0.55, Math.min(1, out.spellCooldownMult)).toFixed(2));
 
   return out;
+}
+
+/* ==========================================================================
+   Arcane Forge — 6 Active Spells (Crafted with Mana Cores, up to 3 Equipped)
+   ========================================================================== */
+
+export const RPG_SPELLS = [
+  {
+    id: 'fireball',
+    name: 'Bola de Fuego',
+    shortName: 'Bola Fuego',
+    icon: '🔥',
+    coreCost: 1,
+    cooldownSec: 8.0,
+    baseDamage: 3,
+    targetMode: 'any_cell',
+    color: '#f97316',
+    castSummary: 'Objetivo: cualquier casilla · Área 3×3',
+    desc: 'Apuntas a cualquier casilla del tablero y detona una explosión en área 3×3 que daña a todos los enemigos y casillas de Boss dentro de la zona.',
+  },
+  {
+    id: 'dimensional_slash',
+    name: 'Tajo Dimensional',
+    shortName: 'Tajo Dim.',
+    icon: '⚡',
+    coreCost: 2,
+    cooldownSec: 7.0,
+    baseDamage: 4,
+    targetMode: 'adjacent_dir',
+    color: '#a855f7',
+    castSummary: 'Objetivo: 1 casilla adyacente (8 dirs) · Línea hasta el borde',
+    desc: 'Seleccionas una casilla adyacente (ortogonal o diagonal) para fijar la dirección y proyecta un corte lineal hasta el borde del tablero, dañando a todo enemigo en la trayectoria.',
+  },
+  {
+    id: 'repulse_wave',
+    name: 'Onda Repulsora',
+    shortName: 'Onda Rep.',
+    icon: '🌀',
+    coreCost: 2,
+    cooldownSec: 9.0,
+    baseDamage: 2,
+    targetMode: 'self',
+    color: '#38bdf8',
+    castSummary: 'Objetivo: tu propia casilla · Pulso 3×3 + Knockback 1',
+    desc: 'Se activa sobre tu propia casilla; emite un pulso 3×3 alrededor del jugador que inflige daño ligero y aplica 1 casilla de Knockback a todos los enemigos movibles adyacentes.',
+  },
+  {
+    id: 'frost_lance',
+    name: 'Lanza de Escarcha',
+    shortName: 'Lanza Esc.',
+    icon: '❄️',
+    coreCost: 2,
+    cooldownSec: 6.5,
+    baseDamage: 6,
+    targetMode: 'single_target',
+    color: '#0ea5e9',
+    castSummary: 'Objetivo: 1 enemigo o Boss · Daño alto + retraso',
+    desc: 'Impacto directo de alto daño sobre una única casilla objetivo (enemigo o Boss) que además retrasa su siguiente ataque.',
+  },
+  {
+    id: 'ethereal_step',
+    name: 'Paso Etéreo',
+    shortName: 'Paso Etér.',
+    icon: '✨',
+    coreCost: 3,
+    cooldownSec: 10.0,
+    baseDamage: 3,
+    targetMode: 'free_range_3',
+    color: '#22d3ee',
+    castSummary: 'Objetivo: casilla libre hasta 3 casillas · Teletransporte + daño 3×3',
+    desc: 'Te teletransporta al instante a una casilla libre a una distancia de hasta 3 casillas sin gastar cargas de combo ni activar cooldown de movimiento, dañando las casillas adyacentes al aterrizar.',
+  },
+  {
+    id: 'solar_judgment',
+    name: 'Juicio Solar',
+    shortName: 'Juicio Sol.',
+    icon: '☀️',
+    coreCost: 4,
+    cooldownSec: 14.0,
+    baseDamage: 5,
+    targetMode: 'any_cell',
+    color: '#facc15',
+    castSummary: 'Objetivo: cualquier casilla · Cruz amplia (+) de radio 3',
+    desc: 'Descarga un haz sagrado en forma de cruz amplia (+) centrada en la casilla elegida, infligiendo daño masivo (ideal para golpear varias casillas de un Boss a la vez).',
+  },
+];
+
+export function getRpgSpellDef(id) {
+  return RPG_SPELLS.find((sp) => sp.id === id) || null;
+}
+
+export function computeEffectiveSpellStats(spellDef, playerStats) {
+  if (!spellDef) return { damage: 0, cooldownSec: 1 };
+  const bonus = Math.max(0, Number(playerStats?.spellDamageBonus) || 0);
+  const cdMult = Math.max(0.55, Math.min(1, Number(playerStats?.spellCooldownMult) || 1));
+  return {
+    damage: Math.max(1, Math.round(spellDef.baseDamage + bonus)),
+    cooldownSec: Number(Math.max(1.5, spellDef.cooldownSec * cdMult).toFixed(1)),
+  };
+}
+
+export function craftRpgSpell(save, spellId) {
+  const spell = getRpgSpellDef(spellId);
+  if (!spell) return { ok: false, reason: 'Hechizo no encontrado' };
+  if (!Array.isArray(save.ownedSpells)) save.ownedSpells = [];
+  if (!Array.isArray(save.equippedSpells)) save.equippedSpells = [null, null, null];
+  if (save.ownedSpells.includes(spell.id)) return { ok: false, reason: 'Ya forjado' };
+  const cores = Number(save.manaCores) || 0;
+  if (cores < spell.coreCost) return { ok: false, reason: `Faltan ${spell.coreCost - cores} 💎` };
+
+  save.manaCores = cores - spell.coreCost;
+  save.ownedSpells.push(spell.id);
+  // Auto-equip into first empty active spell slot (0..2)
+  const emptyIdx = save.equippedSpells.findIndex((s) => !s);
+  if (emptyIdx !== -1) {
+    save.equippedSpells[emptyIdx] = spell.id;
+  }
+  saveRpgSave(save);
+  return { ok: true, spell };
+}
+
+export function equipRpgSpell(save, spellId, slotIndex = -1) {
+  if (!Array.isArray(save.ownedSpells) || !save.ownedSpells.includes(spellId)) return false;
+  if (!Array.isArray(save.equippedSpells)) save.equippedSpells = [null, null, null];
+
+  // Remove from any previous slot so a spell isn't duplicated
+  for (let i = 0; i < 3; i++) {
+    if (save.equippedSpells[i] === spellId) save.equippedSpells[i] = null;
+  }
+
+  let targetIdx = slotIndex;
+  if (targetIdx < 0 || targetIdx > 2) {
+    targetIdx = save.equippedSpells.findIndex((s) => !s);
+    if (targetIdx === -1) targetIdx = 0;
+  }
+  save.equippedSpells[targetIdx] = spellId;
+  saveRpgSave(save);
+  return true;
+}
+
+export function unequipRpgSpellSlot(save, slotIndex) {
+  if (!Array.isArray(save.equippedSpells) || slotIndex < 0 || slotIndex > 2) return false;
+  save.equippedSpells[slotIndex] = null;
+  saveRpgSave(save);
+  return true;
 }
 
 /**
  * Cumulative Standard Enemy Scaling based on Sub-Bosses & Bosses cleared prior to this level:
  * - Every 5 levels (5, 10, 15, 20, 25, 30...) adds +100% base HP and speeds up attack cadence by 5%.
+ * - Biome 3 (Levels 21-30) adds an extra +50% HP on top of boss-cleared scaling.
  */
 export function getEnemyScalingForLevel(levelNumber) {
-  const bossesCleared = Math.max(0, Math.floor((Math.max(1, Number(levelNumber) || 1) - 1) / 5));
+  const lvl = Math.max(1, Number(levelNumber) || 1);
+  const bossesCleared = Math.max(0, Math.floor((lvl - 1) / 5));
+  const biome3HpMult = lvl >= 21 && lvl <= 30 ? 1.5 : 1;
   return {
     bossesCleared,
-    hpMultiplier: 1 + bossesCleared,
+    hpMultiplier: Number(((1 + bossesCleared) * biome3HpMult).toFixed(2)),
     cadenceMultiplier: Math.pow(0.95, bossesCleared),
   };
 }
