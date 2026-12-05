@@ -3724,8 +3724,8 @@ export class ChessEngine {
         }
       }
     } else if (st.type === 'anomaly_sight') {
-      // 2. Monstruo Tímido (Reactivo a la Visión · hasta 3 emboscadas en cadena)
-      for (let chain = 0; chain < 3; chain++) {
+      // 2. Monstruo Tímido (Reactivo a la Visión · cadena ilimitada hasta que nadie lo mire o devore un Rey)
+      while (this.status === 'playing') {
         const observers = [];
         for (let r = 0; r < 8; r++) {
           for (let c = 0; c < 8; c++) {

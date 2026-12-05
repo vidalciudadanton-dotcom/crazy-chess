@@ -661,7 +661,7 @@ function evaluateAnomalyTactics(engine, wKing, bKing) {
       }
     }
   } else if (st.type === 'anomaly_sight') {
-    // 2. Monstruo Tímido (SCP-096): uniform random selection among ALL observing pieces
+    // 2. Monstruo Tímido (SCP-096): unlimited chain with uniform random selection among ALL observing pieces
     const observers = [];
     for (let r = 0; r < 8; r++) {
       const row = board[r];
@@ -669,20 +669,29 @@ function evaluateAnomalyTactics(engine, wKing, bKing) {
         const p = row[c];
         if (!p || p.color === 'neutral' || p.invulnerable) continue;
         if (engine.isPieceAttackingSquare(r, c, ar, ac, board, engine.tileEffects)) {
-          observers.push(p);
+          observers.push({ r, c, p });
         }
       }
     }
 
     if (observers.length > 0) {
-      // Expected risk per observer under uniform probability (1 / N), with extra weight for Kings
+      // Expected risk per observer under uniform probability (1 / N), plus chain-cascade danger
+      // since SCP-096 continues jumping without any cap as long as any piece observes its new square.
       const prob = 1 / observers.length;
       for (let i = 0; i < observers.length; i++) {
-        const p = observers[i];
+        const { r: or, c: oc, p } = observers[i];
         const isRoyal = Boolean(PIECE_REGISTRY[p.type]?.isRoyal);
-        const basePen = isRoyal ? 2400 : Math.max(480, Math.round(getAiValue(p.type) * 1.1));
-        const pen = Math.round(basePen * (isRoyal ? Math.max(0.6, prob) : prob));
+        const basePen = isRoyal ? 2600 : Math.max(500, Math.round(getAiValue(p.type) * 1.15));
+        const pen = Math.round(basePen * (isRoyal ? Math.max(0.65, prob) : prob));
         delta += p.color === 'w' ? -pen : pen;
+
+        // Secondary cascade risk: if a piece defends/observes the victim square, SCP-096 can chain into it too
+        if (wKing && engine.isPieceAttackingSquare(wKing.r, wKing.c, or, oc, board, engine.tileEffects)) {
+          delta -= Math.round(900 * prob);
+        }
+        if (bKing && engine.isPieceAttackingSquare(bKing.r, bKing.c, or, oc, board, engine.tileEffects)) {
+          delta += Math.round(900 * prob);
+        }
       }
     }
   } else if (st.type === 'anomaly_fracture') {
