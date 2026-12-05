@@ -1653,8 +1653,20 @@ export class RpgView {
   _ensurePlayerNode() {
     if (this.playerNode) return this.playerNode;
     const el = document.createElement('div');
-    el.className = 'rpg-entity is-player';
-    el.appendChild(createPieceSvgElement({ type: this.engine.player.pieceType, color: 'w' }, this.activePieceStyle));
+    el.className = 'rpg-entity is-player is-pixel-hero';
+
+    const shadowEl = document.createElement('span');
+    shadowEl.className = 'rpg-hero-ground-shadow';
+    el.appendChild(shadowEl);
+
+    const spriteWrap = document.createElement('div');
+    spriteWrap.className = 'rpg-hero-sprite-wrap';
+    spriteWrap.innerHTML = pxHeroKnightSvg('px-hero-sprite rpg-board-hero-svg');
+    el.appendChild(spriteWrap);
+
+    const comboBadge = document.createElement('span');
+    comboBadge.className = 'rpg-player-combo-badge hidden';
+    el.appendChild(comboBadge);
 
     const badge = document.createElement('div');
     badge.className = 'rpg-hp-bar is-player';
@@ -1664,7 +1676,7 @@ export class RpgView {
     el.appendChild(badge);
 
     this.entitiesLayer.appendChild(el);
-    this.playerNode = { rootEl: el, hpFillEl: fill };
+    this.playerNode = { rootEl: el, hpFillEl: fill, comboBadgeEl: comboBadge };
     return this.playerNode;
   }
 
@@ -1726,10 +1738,21 @@ export class RpgView {
       pc = p.moveAnim.fromC + (p.moveAnim.toC - p.moveAnim.fromC) * t;
     }
 
+    const inCombo = p.comboWindowTimer > 0 && p.comboChargesLeft > 0;
     pNode.rootEl.style.transform = `translate3d(${pc * 100}%, ${pr * 100}%, 0)`;
     pNode.rootEl.classList.toggle('is-invuln', p.invulnTimer > 0);
     pNode.rootEl.classList.toggle('is-ready', this.engine.canPlayerActNow());
+    pNode.rootEl.classList.toggle('is-combo-active', inCombo);
+    pNode.rootEl.classList.toggle('is-aegis', p.aegisTimer > 0);
     pNode.hpFillEl.style.width = `${Math.max(0, Math.min(100, (p.hp / Math.max(1, p.maxHp)) * 100))}%`;
+    if (pNode.comboBadgeEl) {
+      if (inCombo) {
+        pNode.comboBadgeEl.classList.remove('hidden');
+        pNode.comboBadgeEl.textContent = `×${p.comboChargesLeft}`;
+      } else {
+        pNode.comboBadgeEl.classList.add('hidden');
+      }
+    }
 
     // Remove dead enemy DOM nodes
     const aliveIds = new Set(this.engine.enemies.map((e) => e.uid));

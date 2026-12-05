@@ -316,7 +316,7 @@ export function pxSpellAoeDiagramSvg(spellId, color = '#38bdf8') {
 /**
  * 24x24 Animated Hero Knight Sprite (2-frame idle controlled by CSS steps(2)).
  */
-export function pxHeroKnightSvg() {
+export function pxHeroKnightSvg(cls = 'px-hero-sprite') {
   return wrapSvg(24, `
     <g class="px-hero-body">
       <!-- Shadow -->
@@ -345,7 +345,7 @@ export function pxHeroKnightSvg() {
       <rect x="7" y="19" width="4" height="2" fill="#475569"/>
       <rect x="13" y="19" width="4" height="2" fill="#475569"/>
     </g>
-  `, 'px-hero-sprite');
+  `, cls);
 }
 
 /**
