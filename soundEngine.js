@@ -440,6 +440,53 @@ class SoundEngine {
     this._playTone(720, 240, 0.14, 'triangle', 0.09, 0);
     this._playNoiseBurst(0.14, 0.1, 2200, 0);
   }
+
+  /* ========================================================================
+     RPG Chess Elemental Retro Spell SFX (4 Elemental Families)
+     ======================================================================== */
+
+  playRpgSpellFire() {
+    // Fire / Earth (Bola de Fuego, Erupción Sísmica): low filtered noise + fast pitch drop
+    this._playTone(260, 42, 0.34, 'sawtooth', 0.13, 0);
+    this._playTone(140, 36, 0.38, 'square', 0.08, 0.03);
+    this._playNoiseBurst(0.32, 0.14, 520, 0.02);
+  }
+
+  playRpgSpellIce() {
+    // Ice / Crystal (Lanza de Escarcha, Égida Cristalina): bright crystalline chimes
+    this._playTone(1046.5, 1318.5, 0.14, 'sine', 0.08, 0);
+    this._playTone(1568, 2093, 0.18, 'triangle', 0.075, 0.05);
+    this._playTone(880, 1174.6, 0.2, 'sine', 0.06, 0.1);
+    this._playNoiseBurst(0.12, 0.05, 3400, 0.02);
+  }
+
+  playRpgSpellAegisBreak() {
+    // Crystal Aegis shatter + 3x3 counter burst
+    this._playTone(1760, 880, 0.14, 'triangle', 0.09, 0);
+    this._playTone(1318.5, 523.25, 0.18, 'square', 0.065, 0.04);
+    this._playNoiseBurst(0.22, 0.1, 2900, 0);
+  }
+
+  playRpgSpellLightning() {
+    // Lightning / Dimensional / Light (Tajo Dimensional, Descarga en X, Juicio Solar, Paso Etéreo)
+    this._playTone(1240, 260, 0.16, 'square', 0.09, 0);
+    this._playTone(1860, 620, 0.18, 'sawtooth', 0.07, 0.04);
+    this._playNoiseBurst(0.14, 0.08, 2100, 0.02);
+  }
+
+  playRpgSpellChronoGravity(isWater = false) {
+    // Chrono / Gravity / Water (Onda Repulsora, Marea del Leviatán, Paradoja Temporal, Singularidad Arcana)
+    if (isWater) {
+      this._playNoiseBurst(0.36, 0.13, 950, 0);
+      this._playTone(180, 72, 0.3, 'triangle', 0.1, 0.04);
+      this._playTone(320, 140, 0.22, 'sine', 0.07, 0.08);
+    } else {
+      // Inverted gravity suction sweep + deep implosion
+      this._playTone(54, 290, 0.22, 'triangle', 0.11, 0);
+      this._playTone(290, 48, 0.24, 'sawtooth', 0.11, 0.18);
+      this._playNoiseBurst(0.22, 0.09, 760, 0.16);
+    }
+  }
 }
 
 export const soundEngine = new SoundEngine();

@@ -1299,10 +1299,25 @@ export class RpgView {
         soundEngine.playRpgPlayerHurt();
         break;
       case 'spellCast':
-        if (evt.spellId === 'frost_lance') soundEngine.playRpgIceFreeze();
-        else if (evt.spellId === 'ethereal_step') soundEngine.playRpgDash();
-        else if (evt.spellId === 'repulse_wave') soundEngine.playRpgKnockback();
-        else soundEngine.playRpgBossSlam();
+        if (evt.spellId === 'fireball' || evt.spellId === 'seismic_eruption') {
+          soundEngine.playRpgSpellFire();
+        } else if (evt.spellId === 'frost_lance' || evt.spellId === 'crystal_aegis') {
+          soundEngine.playRpgSpellIce();
+        } else if (
+          evt.spellId === 'dimensional_slash' ||
+          evt.spellId === 'x_discharge' ||
+          evt.spellId === 'solar_judgment' ||
+          evt.spellId === 'ethereal_step'
+        ) {
+          soundEngine.playRpgSpellLightning();
+        } else if (evt.spellId === 'leviathan_tide') {
+          soundEngine.playRpgSpellChronoGravity(true);
+        } else {
+          soundEngine.playRpgSpellChronoGravity(false);
+        }
+        break;
+      case 'aegisBreak':
+        soundEngine.playRpgSpellAegisBreak();
         break;
       case 'enemyMoveStart':
         soundEngine.playMove();
@@ -1744,6 +1759,10 @@ export class RpgView {
     pNode.rootEl.classList.toggle('is-ready', this.engine.canPlayerActNow());
     pNode.rootEl.classList.toggle('is-combo-active', inCombo);
     pNode.rootEl.classList.toggle('is-aegis', p.aegisTimer > 0);
+    pNode.rootEl.classList.toggle('is-casting', p.castPoseTimer > 0);
+    if (p.castPoseTimer > 0) {
+      pNode.rootEl.style.setProperty('--cast-aura', p.castPoseColor || '#38bdf8');
+    }
     pNode.hpFillEl.style.width = `${Math.max(0, Math.min(100, (p.hp / Math.max(1, p.maxHp)) * 100))}%`;
     if (pNode.comboBadgeEl) {
       if (inCombo) {
@@ -1784,6 +1803,7 @@ export class RpgView {
       node.rootEl.style.transform = `translate3d(${ec * 100}%, ${er * 100}%, 0)`;
       node.rootEl.classList.toggle('is-telegraphing', e.state === 'telegraph');
       node.rootEl.classList.toggle('is-hit-flash', e.hitFlashTimer > 0);
+      node.rootEl.classList.toggle('is-chilled', e.chillTimer > 0);
 
       if (node.lastHp !== e.hp) {
         node.lastHp = e.hp;
@@ -1888,14 +1908,20 @@ export class RpgView {
       );
     }
 
-    // 0A4. Friendly Seismic Eruption Embers (2.0s burning orange tiles that damage enemies)
+    // 0A4. Friendly Seismic Eruption Embers (2.0s pixel magma cracks that burn enemies)
     if (this.engine.playerEmberTiles && this.engine.playerEmberTiles.size > 0) {
       for (const ember of this.engine.playerEmberTiles.values()) {
         const ex = ember.c * 100;
         const ey = ember.r * 100;
-        const op = Math.min(0.85, 0.35 + (ember.ttl / 2.0) * 0.5);
+        const op = Math.min(0.92, 0.4 + (ember.ttl / 2.0) * 0.52);
         parts.push(
-          `<rect x="${ex + 6}" y="${ey + 6}" width="88" height="88" rx="10" fill="rgba(234, 88, 12, ${(op * 0.4).toFixed(2)})" stroke="#fb923c" stroke-width="4" stroke-dasharray="10 6" opacity="${op.toFixed(2)}" />`
+          `<g shape-rendering="crispEdges" opacity="${op.toFixed(2)}">` +
+          `<rect x="${ex + 8}" y="${ey + 8}" width="84" height="84" fill="rgba(124, 45, 18, 0.48)" stroke="#ea580c" stroke-width="4" />` +
+          `<rect x="${ex + 20}" y="${ey + 24}" width="18" height="8" fill="#f97316" />` +
+          `<rect x="${ex + 34}" y="${ey + 32}" width="12" height="24" fill="#fde047" />` +
+          `<rect x="${ex + 46}" y="${ey + 48}" width="26" height="8" fill="#fb923c" />` +
+          `<rect x="${ex + 62}" y="${ey + 56}" width="10" height="20" fill="#f97316" />` +
+          `</g>`
         );
       }
     }
@@ -1989,7 +2015,7 @@ export class RpgView {
       }
     }
 
-    // 1C. Active Égida Cristalina Shield Visual Aura around the Player
+    // 1C. Active Égida Cristalina Octagonal Pixel Barrier around the Player
     if (p.aegisTimer > 0) {
       let pr = p.r;
       let pc = p.c;
@@ -2000,11 +2026,14 @@ export class RpgView {
       }
       const ax = pc * 100 + 50;
       const ay = pr * 100 + 50;
-      const pulse = 0.72 + Math.sin(this.engine.elapsedSec * 10) * 0.22;
+      const stepPulse = Math.floor(this.engine.elapsedSec * 6) % 2 === 0 ? 0.92 : 0.72;
       parts.push(
-        `<g transform="translate(${ax.toFixed(1)} ${ay.toFixed(1)})" opacity="${pulse.toFixed(2)}">` +
-        `<polygon points="0,-46 40,-23 40,23 0,46 -40,23 -40,-23" fill="rgba(56, 189, 248, 0.24)" stroke="#7dd3fc" stroke-width="6" stroke-linejoin="round" />` +
-        `<circle r="32" fill="none" stroke="#e0f2fe" stroke-width="3" stroke-dasharray="10 6" />` +
+        `<g transform="translate(${ax.toFixed(1)} ${ay.toFixed(1)})" shape-rendering="crispEdges" opacity="${stepPulse}">` +
+        `<polygon points="-22,-46 22,-46 46,-22 46,22 22,46 -22,46 -46,22 -46,-22" fill="rgba(56, 189, 248, 0.24)" stroke="#38bdf8" stroke-width="6" />` +
+        `<rect x="-24" y="-44" width="48" height="6" fill="#e0f2fe" />` +
+        `<rect x="-24" y="38" width="48" height="6" fill="#0284c7" />` +
+        `<rect x="-44" y="-22" width="6" height="44" fill="#7dd3fc" />` +
+        `<rect x="38" y="-22" width="6" height="44" fill="#0ea5e9" />` +
         `</g>`
       );
     }
@@ -2048,7 +2077,150 @@ export class RpgView {
       } else if (fx.type === 'spell_cell_fx') {
         const col = fx.color || '#38bdf8';
         parts.push(
-          `<rect x="${fx.c * 100 + 4}" y="${fx.r * 100 + 4}" width="92" height="92" rx="10" fill="${col}" fill-opacity="${(alpha * 0.52).toFixed(2)}" stroke="#ffffff" stroke-width="5" opacity="${alpha.toFixed(2)}" />`
+          `<rect x="${fx.c * 100 + 6}" y="${fx.r * 100 + 6}" width="88" height="88" shape-rendering="crispEdges" fill="${col}" fill-opacity="${(alpha * 0.32).toFixed(2)}" stroke="${col}" stroke-width="4" opacity="${alpha.toFixed(2)}" />`
+        );
+      } else if (fx.type === 'spell_fireball') {
+        const t = Math.min(1, fx.elapsed / fx.duration);
+        const step = Math.floor(t * 5); // 5 stepped pixel frames
+        const cx = fx.toC * 100 + 50;
+        const cy = fx.toR * 100 + 50;
+        if (t < 0.42) {
+          const p = Math.floor((t / 0.42) * 4) / 4;
+          const x = (fx.fromC * 100 + 50) + (cx - (fx.fromC * 100 + 50)) * p;
+          const y = (fx.fromR * 100 + 50) + (cy - (fx.fromR * 100 + 50)) * p;
+          parts.push(
+            `<g transform="translate(${x.toFixed(0)} ${y.toFixed(0)})" shape-rendering="crispEdges">` +
+            `<rect x="-24" y="-24" width="48" height="48" fill="#ea580c" />` +
+            `<rect x="-16" y="-16" width="32" height="32" fill="#f97316" />` +
+            `<rect x="-8" y="-8" width="16" height="16" fill="#fef08a" />` +
+            `</g>`
+          );
+        } else {
+          const rad = 52 + step * 22;
+          parts.push(
+            `<g transform="translate(${cx} ${cy})" shape-rendering="crispEdges" opacity="${alpha.toFixed(2)}">` +
+            `<rect x="${-rad}" y="${-rad}" width="${rad * 2}" height="${rad * 2}" fill="#ea580c" fill-opacity="0.45" stroke="#fb923c" stroke-width="8" />` +
+            `<rect x="${-rad * 0.6}" y="${-rad * 0.6}" width="${rad * 1.2}" height="${rad * 1.2}" fill="#fde047" fill-opacity="0.65" />` +
+            `<rect x="-20" y="-20" width="40" height="40" fill="#ffffff" />` +
+            `</g>`
+          );
+        }
+      } else if (fx.type === 'spell_frost_lance') {
+        const t = Math.min(1, fx.elapsed / fx.duration);
+        const cx = fx.c * 100 + 50;
+        const cy = fx.r * 100 + 50;
+        const dropY = t < 0.35 ? -130 * (1 - t / 0.35) : 0;
+        const ext = t >= 0.3 ? Math.floor(((t - 0.3) / 0.7) * 4) * 28 : 0;
+        parts.push(
+          `<g transform="translate(${cx} ${(cy + dropY).toFixed(0)})" shape-rendering="crispEdges" opacity="${alpha.toFixed(2)}">` +
+          `<rect x="-12" y="-56" width="24" height="84" fill="#0ea5e9" stroke="#e0f2fe" stroke-width="4" />` +
+          `<rect x="-6" y="-44" width="12" height="60" fill="#ffffff" />` +
+          `</g>` +
+          (ext > 0
+            ? `<g transform="translate(${cx} ${cy})" shape-rendering="crispEdges" opacity="${alpha.toFixed(2)}">` +
+              `<rect x="${-20 - ext}" y="-14" width="${40 + ext * 2}" height="28" fill="#38bdf8" fill-opacity="0.6" stroke="#e0f2fe" stroke-width="4" />` +
+              `<rect x="-14" y="${-20 - ext}" width="28" height="${40 + ext * 2}" fill="#38bdf8" fill-opacity="0.6" stroke="#e0f2fe" stroke-width="4" />` +
+              `</g>`
+            : '')
+        );
+      } else if (fx.type === 'spell_slash') {
+        const col = fx.color || '#38bdf8';
+        const sqs = fx.affectedSquares || [];
+        for (let k = 0; k < sqs.length; k++) {
+          const sx = sqs[k].c * 100 + 50;
+          const sy = sqs[k].r * 100 + 50;
+          parts.push(
+            `<g transform="translate(${sx} ${sy})" shape-rendering="crispEdges" opacity="${alpha.toFixed(2)}">` +
+            `<rect x="-38" y="-10" width="76" height="20" fill="${col}" transform="rotate(-45)" />` +
+            `<rect x="-32" y="-4" width="64" height="8" fill="#ffffff" transform="rotate(-45)" />` +
+            `</g>`
+          );
+        }
+      } else if (fx.type === 'spell_ethereal_ghost') {
+        const gx = fx.fromC * 100;
+        const gy = fx.fromR * 100;
+        const dx = fx.toC * 100 + 50;
+        const dy = fx.toR * 100 + 50;
+        parts.push(
+          `<g transform="translate(${gx + 14} ${gy + 12})" shape-rendering="crispEdges" opacity="${(alpha * 0.85).toFixed(2)}">` +
+          `<rect x="16" y="8" width="40" height="28" fill="#22d3ee" />` +
+          `<rect x="12" y="36" width="48" height="32" fill="#06b6d4" />` +
+          `<rect x="22" y="16" width="28" height="8" fill="#ffffff" />` +
+          `</g>` +
+          `<g transform="translate(${dx} ${dy})" shape-rendering="crispEdges" opacity="${alpha.toFixed(2)}">` +
+          `<rect x="-36" y="-8" width="72" height="16" fill="#a5f3fc" />` +
+          `<rect x="-8" y="-36" width="16" height="72" fill="#ffffff" />` +
+          `</g>`
+        );
+      } else if (fx.type === 'spell_repulse_ring') {
+        const t = Math.min(1, fx.elapsed / fx.duration);
+        const step = Math.floor(t * 4) + 1;
+        const rad = step * 34 * (fx.scale || 1);
+        const cx = fx.c * 100 + 50;
+        const cy = fx.r * 100 + 50;
+        const col = fx.color || '#38bdf8';
+        parts.push(
+          `<g transform="translate(${cx} ${cy})" shape-rendering="crispEdges" opacity="${alpha.toFixed(2)}">` +
+          `<rect x="${-rad}" y="${-rad}" width="${rad * 2}" height="${rad * 2}" fill="none" stroke="${col}" stroke-width="10" />` +
+          `<rect x="${-rad + 10}" y="${-rad + 10}" width="${Math.max(8, rad * 2 - 20)}" height="${Math.max(8, rad * 2 - 20)}" fill="none" stroke="#ffffff" stroke-width="4" />` +
+          `</g>`
+        );
+      } else if (fx.type === 'spell_solar_pillar') {
+        const cx = fx.c * 100 + 50;
+        const cy = fx.r * 100 + 50;
+        parts.push(
+          `<g shape-rendering="crispEdges" opacity="${alpha.toFixed(2)}">` +
+          `<rect x="${cx - 38}" y="0" width="76" height="${cy + 50}" fill="#facc15" fill-opacity="0.45" />` +
+          `<rect x="${cx - 16}" y="0" width="32" height="${cy + 50}" fill="#ffffff" fill-opacity="0.75" />` +
+          `<rect x="${Math.max(0, cx - 300)}" y="${cy - 22}" width="600" height="44" fill="#fde047" fill-opacity="0.48" />` +
+          `</g>`
+        );
+      } else if (fx.type === 'spell_singularity') {
+        const t = Math.min(1, fx.elapsed / fx.duration);
+        const cx = fx.c * 100 + 50;
+        const cy = fx.r * 100 + 50;
+        const rot = Math.floor(t * 8) * 45;
+        const rad = t < 0.65 ? 95 - t * 80 : 120 * ((t - 0.65) / 0.35 + 0.3);
+        parts.push(
+          `<g transform="translate(${cx} ${cy})" shape-rendering="crispEdges" opacity="${alpha.toFixed(2)}">` +
+          `<rect x="${-rad.toFixed(0)}" y="${-rad.toFixed(0)}" width="${(rad * 2).toFixed(0)}" height="${(rad * 2).toFixed(0)}" fill="${t < 0.65 ? 'rgba(88, 28, 135, 0.55)' : 'rgba(168, 85, 247, 0.65)'}" stroke="#e879f9" stroke-width="8" transform="rotate(${rot})" />` +
+          `<rect x="-26" y="-26" width="52" height="52" fill="#09090b" stroke="#c084fc" stroke-width="6" />` +
+          `<rect x="-10" y="-10" width="20" height="20" fill="#ffffff" />` +
+          `</g>`
+        );
+      } else if (fx.type === 'spell_leviathan_wave') {
+        const t = Math.min(1, fx.elapsed / fx.duration);
+        const pos = Math.floor(t * 5) * 160;
+        if (fx.isRow) {
+          const ry = fx.index * 100;
+          parts.push(
+            `<g shape-rendering="crispEdges" opacity="${alpha.toFixed(2)}">` +
+            `<rect x="0" y="${ry + 12}" width="800" height="76" fill="rgba(6, 182, 212, 0.42)" />` +
+            `<rect x="${pos}" y="${ry + 6}" width="160" height="88" fill="#22d3ee" stroke="#ffffff" stroke-width="6" />` +
+            `<rect x="${pos + 24}" y="${ry + 18}" width="40" height="16" fill="#ffffff" />` +
+            `</g>`
+          );
+        } else {
+          const cx = fx.index * 100;
+          parts.push(
+            `<g shape-rendering="crispEdges" opacity="${alpha.toFixed(2)}">` +
+            `<rect x="${cx + 12}" y="0" width="76" height="800" fill="rgba(6, 182, 212, 0.42)" />` +
+            `<rect x="${cx + 6}" y="${pos}" width="88" height="160" fill="#22d3ee" stroke="#ffffff" stroke-width="6" />` +
+            `<rect x="${cx + 18}" y="${pos + 24}" width="16" height="40" fill="#ffffff" />` +
+            `</g>`
+          );
+        }
+      } else if (fx.type === 'spell_aegis_shatter') {
+        const t = Math.min(1, fx.elapsed / fx.duration);
+        const dist = 28 + Math.floor(t * 4) * 26;
+        const cx = fx.c * 100 + 50;
+        const cy = fx.r * 100 + 50;
+        const dirs = [[-1,-1],[0,-1],[1,-1],[1,0],[1,1],[0,1],[-1,1],[-1,0]];
+        const shards = dirs
+          .map(([dx, dy]) => `<rect x="${(dx * dist - 8).toFixed(0)}" y="${(dy * dist - 8).toFixed(0)}" width="16" height="16" fill="#7dd3fc" stroke="#ffffff" stroke-width="3" />`)
+          .join('');
+        parts.push(
+          `<g transform="translate(${cx} ${cy})" shape-rendering="crispEdges" opacity="${alpha.toFixed(2)}">${shards}</g>`
         );
       }
     }
@@ -2203,18 +2375,20 @@ export class RpgView {
       }
     }
 
-    // 4B. Active Stun Indicators (1.0s golden dizzy ring on stunned enemies & Bosses)
-    const stunSpin = (this.engine.elapsedSec * 220) % 360;
+    // 4B. Active Stun Indicators (stepped pixel stars orbiting over stunned enemies & Bosses)
+    const stunStep = Math.floor(this.engine.elapsedSec * 8) * 45;
     for (let i = 0; i < this.engine.enemies.length; i++) {
       const e = this.engine.enemies[i];
       if (!(e.stunTimer > 0)) continue;
       const cx = e.c * 100 + 50;
-      const cy = e.r * 100 + 50;
+      const cy = e.r * 100 + 24;
       parts.push(
-        `<g transform="translate(${cx} ${cy})">` +
-        `<circle r="38" fill="rgba(250, 204, 21, 0.18)" stroke="#facc15" stroke-width="5" stroke-dasharray="14 10" transform="rotate(${stunSpin.toFixed(0)})" />` +
-        `<text x="0" y="-26" text-anchor="middle" font-size="24" font-weight="900" fill="#fde047" stroke="#111" stroke-width="4" paint-order="stroke">💫</text>` +
-        `</g>`
+        `<g transform="translate(${cx} ${cy})" shape-rendering="crispEdges">` +
+        `<g transform="rotate(${stunStep})">` +
+        `<rect x="-26" y="-5" width="10" height="10" fill="#fde047" stroke="#111" stroke-width="2" />` +
+        `<rect x="16" y="-5" width="10" height="10" fill="#ffffff" stroke="#111" stroke-width="2" />` +
+        `<rect x="-5" y="-20" width="10" height="10" fill="#facc15" stroke="#111" stroke-width="2" />` +
+        `</g></g>`
       );
     }
     if (this.engine.boss && this.engine.boss.hp > 0 && this.engine.boss.stunTimer > 0) {
@@ -2223,9 +2397,9 @@ export class RpgView {
       const bcy = (b.y + b.height / 2) * 100;
       const br = Math.max(b.width, b.height) * 44;
       parts.push(
-        `<g transform="translate(${bcx.toFixed(1)} ${bcy.toFixed(1)})">` +
-        `<circle r="${br.toFixed(1)}" fill="rgba(250, 204, 21, 0.14)" stroke="#facc15" stroke-width="7" stroke-dasharray="22 14" transform="rotate(${stunSpin.toFixed(0)})" />` +
-        `<text x="0" y="${(-b.height * 46).toFixed(1)}" text-anchor="middle" font-size="34" font-weight="900" fill="#fde047" stroke="#111" stroke-width="6" paint-order="stroke">💫 ATURDIDO</text>` +
+        `<g transform="translate(${bcx.toFixed(1)} ${bcy.toFixed(1)})" shape-rendering="crispEdges">` +
+        `<circle r="${br.toFixed(1)}" fill="rgba(250, 204, 21, 0.14)" stroke="#facc15" stroke-width="7" stroke-dasharray="22 14" transform="rotate(${stunStep})" />` +
+        `<text x="0" y="${(-b.height * 46).toFixed(1)}" text-anchor="middle" font-size="34" font-weight="900" fill="#fde047" stroke="#111" stroke-width="6" paint-order="stroke">✦ ATURDIDO</text>` +
         `</g>`
       );
     }

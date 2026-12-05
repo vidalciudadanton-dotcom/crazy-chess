@@ -184,6 +184,8 @@ export class RpgEngine {
       comboHitsInChain: 0,
       comboRefundApplied: false,
       aegisTimer: 0,
+      castPoseTimer: 0,
+      castPoseColor: '#38bdf8',
       invulnTimer: 0,
       moveAnim: null,
       bufferedTarget: null,
@@ -251,6 +253,7 @@ export class RpgEngine {
         kbAnim: null,
         hitFlashTimer: 0,
         stunTimer: 0,
+        chillTimer: 0,
       });
     });
 
@@ -1055,6 +1058,45 @@ export class RpgEngine {
     // Start individual spell cooldown (does NOT consume combo charges or trigger movement cooldown)
     slot.cooldownTimer = slot.cooldownSec;
 
+    // Trigger 0.25s Hero Cast Pose with elemental pixel aura
+    p.castPoseTimer = 0.25;
+    p.castPoseColor = def.color || '#38bdf8';
+
+    // Capture player origin before any teleport (Paso Etéreo)
+    const castFromR = p.r;
+    const castFromC = p.c;
+
+    // Emit bespoke pixel-art spell VFX
+    if (def.id === 'fireball') {
+      this._addEffect('spell_fireball', { fromR: castFromR, fromC: castFromC, toR: targetR, toC: targetC, duration: 0.48 });
+    } else if (def.id === 'frost_lance') {
+      this._addEffect('spell_frost_lance', { r: targetR, c: targetC, duration: 0.46 });
+    } else if (def.id === 'dimensional_slash' || def.id === 'x_discharge') {
+      this._addEffect('spell_slash', {
+        spellId: def.id,
+        fromR: castFromR,
+        fromC: castFromC,
+        toR: targetR,
+        toC: targetC,
+        affectedSquares: preview.affectedSquares,
+        color: def.color,
+        duration: 0.38,
+      });
+    } else if (def.id === 'ethereal_step') {
+      this._addEffect('spell_ethereal_ghost', { fromR: castFromR, fromC: castFromC, toR: targetR, toC: targetC, duration: 0.35 });
+    } else if (def.id === 'repulse_wave') {
+      this._addEffect('spell_repulse_ring', { r: p.r, c: p.c, duration: 0.4 });
+    } else if (def.id === 'solar_judgment') {
+      this._addEffect('spell_solar_pillar', { r: targetR, c: targetC, affectedSquares: preview.affectedSquares, duration: 0.5 });
+    } else if (def.id === 'arcane_singularity') {
+      this._addEffect('spell_singularity', { r: targetR, c: targetC, duration: 0.56 });
+    } else if (def.id === 'leviathan_tide') {
+      const isRow = Math.abs(targetR - castFromR) >= Math.abs(targetC - castFromC);
+      this._addEffect('spell_leviathan_wave', { isRow, index: isRow ? targetR : targetC, duration: 0.48 });
+    } else if (def.id === 'temporal_paradox') {
+      this._addEffect('spell_repulse_ring', { r: p.r, c: p.c, color: '#60a5fa', scale: 2.2, duration: 0.48 });
+    }
+
     // Visual spell AoE flash on every affected square
     for (let i = 0; i < preview.affectedSquares.length; i++) {
       const sq = preview.affectedSquares[i];
@@ -1252,6 +1294,7 @@ export class RpgEngine {
           if (e.state !== 'moving') {
             e.stateTimer += 1.5;
           }
+          e.chillTimer = Math.max(e.chillTimer || 0, 1.8);
           this._addEffect('floating_text', {
             r: e.r,
             c: e.c,
@@ -1427,6 +1470,9 @@ export class RpgEngine {
     if (p.aegisTimer > 0) {
       p.aegisTimer = Math.max(0, p.aegisTimer - dt);
     }
+    if (p.castPoseTimer > 0) {
+      p.castPoseTimer = Math.max(0, p.castPoseTimer - dt);
+    }
 
     // 1B. Tick active spell cooldowns
     for (let i = 0; i < this.spellSlots.length; i++) {
@@ -1467,6 +1513,9 @@ export class RpgEngine {
 
       if (e.hitFlashTimer > 0) {
         e.hitFlashTimer = Math.max(0, e.hitFlashTimer - dt);
+      }
+      if (e.chillTimer > 0) {
+        e.chillTimer = Math.max(0, e.chillTimer - dt);
       }
       if (e.kbAnim) {
         e.kbAnim.elapsed += dt;
@@ -1778,7 +1827,8 @@ export class RpgEngine {
       }
     }
 
-    this.onEvent({ type: 'bossShieldDeflect', r: hitR, c: hitC });
+    this._addEffect('spell_aegis_shatter', { r: p.r, c: p.c, duration: 0.42 });
+    this.onEvent({ type: 'aegisBreak', r: hitR, c: hitC });
     this._ensurePlayerNotTrapped();
 
     if (this.enemies.length === 0 && !this.boss) {

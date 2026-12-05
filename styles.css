@@ -7189,6 +7189,17 @@ body {
   filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.92)) drop-shadow(0 0 9px rgba(56, 189, 248, 0.95));
 }
 
+/* 0.25s Hero Cast Pose & Elemental Pixel Aura */
+.rpg-entity.is-player.is-casting .rpg-board-hero-svg {
+  transform: translateY(-4px) scale(1.1);
+  filter: drop-shadow(0 0 8px var(--cast-aura, #38bdf8)) drop-shadow(0 0 14px var(--cast-aura, #38bdf8));
+}
+
+/* Chilled / Slowed Enemy Frost Tint */
+.rpg-entity.is-enemy.is-chilled svg {
+  filter: hue-rotate(175deg) saturate(1.9) brightness(1.25) drop-shadow(0 0 8px rgba(56, 189, 248, 0.95)) !important;
+}
+
 .rpg-player-combo-badge {
   position: absolute;
   top: -3px;
