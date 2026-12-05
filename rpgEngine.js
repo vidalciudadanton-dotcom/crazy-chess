@@ -11,7 +11,13 @@
  * - Combo charges + combo window + 0.12s micro-pause between chained jumps.
  */
 
-import { RPG_PLAYER_BASE, getRpgArenaPreset, getRpgEnemyDef } from './rpgData.js';
+import {
+  RPG_PLAYER_BASE,
+  getRpgArenaPreset,
+  getRpgBiomeDef,
+  getRpgBossDef,
+  getRpgEnemyDef,
+} from './rpgData.js';
 
 const MAX_DT = 0.1;
 
@@ -63,6 +69,9 @@ export class RpgEngine {
     this.kills = 0;
     this.player = null;
     this.enemies = [];
+    this.boss = null;
+    this.frozenTiles = new Map(); // "r,c" -> { r, c, ttl }
+    this.iceBlocks = []; // { uid, r, c, hp, maxHp, ttl }
     this.effects = [];
 
     this.loadArena(this.arenaId);
@@ -76,8 +85,15 @@ export class RpgEngine {
     this.elapsedSec = 0;
     this.kills = 0;
     this.effects = [];
+    this.frozenTiles = new Map();
+    this.iceBlocks = [];
+    this.boss = null;
 
-    const stats = { ...RPG_PLAYER_BASE, ...this.playerOverrides };
+    const stats = {
+      ...RPG_PLAYER_BASE,
+      ...(preset.testPlayerStats || {}),
+      ...this.playerOverrides,
+    };
     this.player = {
       pieceType: stats.pieceType,
       name: stats.name,
@@ -144,7 +160,52 @@ export class RpgEngine {
       });
     });
 
-    this.onEvent({ type: 'arenaLoaded', arenaId: preset.id });
+    // Spawn Boss if preset defines bossId
+    if (preset.bossId) {
+      const bDef = getRpgBossDef(preset.bossId);
+      const biome = getRpgBiomeDef(bDef.biomeId);
+      this.boss = {
+        uid: `boss_${this._uidSeq++}`,
+        defId: bDef.id,
+        name: bDef.name,
+        weaponName: bDef.weaponName,
+        level: bDef.level,
+        tier: bDef.tier,
+        biomeId: bDef.biomeId,
+        warnColor: biome.warnColor,
+        warnBg: biome.warnBg,
+        hp: bDef.hp,
+        maxHp: bDef.hp,
+        atk: bDef.atk,
+        width: bDef.width,
+        height: bDef.height,
+        cells: bDef.cells,
+        shieldCells: bDef.shieldCells || [],
+        x: bDef.startPos.c,
+        y: bDef.startPos.r,
+        roamMode: bDef.roamMode,
+        roamSpeed: bDef.roamSpeed,
+        roamDurationSec: bDef.roamDurationSec,
+        roamDirX: 1,
+        roamDirY: 1,
+        roamTeleportTimer: 1.15,
+        visualTheme: bDef.visualTheme,
+        attacks: bDef.attacks,
+        attackIndex: 0,
+        phase: 'roam', // 'roam' | 'warn' | 'execute'
+        phaseTimer: Math.min(1.6, bDef.roamDurationSec * 0.7),
+        bodyCollisionActive: true,
+        activeAttack: null,
+        dangerSquares: [],
+        leapTarget: null,
+        ramTarget: null,
+        strikeApplied: false,
+        weaponProgress: 0,
+        hitFlashTimer: 0,
+      };
+    }
+
+    this.onEvent({ type: 'arenaLoaded', arenaId: preset.id, hasBoss: Boolean(this.boss) });
   }
 
   togglePause() {
@@ -271,11 +332,103 @@ export class RpgEngine {
 
   _resolvePlayerArrival(fromR, fromC, toR, toC) {
     const p = this.player;
+
+    // 1. Check 1-hit breakable Ice Blocks first
+    const iceIdx = this.iceBlocks.findIndex((b) => b.r === toR && b.c === toC);
+    if (iceIdx !== -1) {
+      this.iceBlocks.splice(iceIdx, 1);
+      p.r = toR;
+      p.c = toC;
+      this._addEffect('hit_spark', { r: toR, c: toC, duration: 0.28 });
+      this._addEffect('floating_text', {
+        r: toR,
+        c: toC,
+        text: '¡Hielo roto!',
+        color: '#7dd3fc',
+        duration: 0.6,
+      });
+      this.onEvent({ type: 'iceBreak', r: toR, c: toC });
+      return;
+    }
+
+    // 2. Check Boss body / shield hit (jumping onto exposed Boss cells deals ATK & allows combo chaining)
+    if (this.boss && this.boss.hp > 0) {
+      const hitKind = this._getBossCellKindAt(toR, toC);
+      if (hitKind === 'shield') {
+        // Tower Shield deflects jump for 0 damage & safe rebound to origin
+        p.r = fromR;
+        p.c = fromC;
+        this._addEffect('hit_spark', { r: toR, c: toC, duration: 0.26 });
+        this._addEffect('floating_text', {
+          r: toR,
+          c: toC,
+          text: '¡Escudo! 0',
+          color: '#fbbf24',
+          duration: 0.65,
+        });
+        this.onEvent({ type: 'bossShieldDeflect', boss: this.boss, r: toR, c: toC });
+        return;
+      }
+      if (hitKind === 'body') {
+        // Exposed Boss cell: deal ATK (Boss is immune to Knockback & Stagger), player lands cleanly for combos
+        this.boss.hp = Math.max(0, this.boss.hp - p.atk);
+        this.boss.hitFlashTimer = 0.2;
+        p.r = toR;
+        p.c = toC;
+        this._addEffect('hit_spark', { r: toR, c: toC, duration: 0.28 });
+        this._addEffect('floating_text', {
+          r: toR,
+          c: toC,
+          text: `-${p.atk}`,
+          color: '#fde047',
+          duration: 0.65,
+        });
+        this.onEvent({ type: 'bossHit', boss: this.boss, dmg: p.atk, r: toR, c: toC });
+
+        if (this.boss.hp <= 0) {
+          this.kills++;
+          this._addEffect('kill_burst', { r: toR, c: toC, duration: 0.55 });
+          this.boss.dangerSquares = [];
+          this.boss = null;
+          this.onEvent({ type: 'enemyKilled', r: toR, c: toC });
+          if (this.enemies.length === 0) {
+            this.status = 'victory';
+            this.onEvent({ type: 'victory', elapsedSec: this.elapsedSec, kills: this.kills });
+          }
+        }
+        return;
+      }
+    }
+
     const targetEnemy = this._getEnemyAt(toR, toC);
 
     if (!targetEnemy) {
       p.r = toR;
       p.c = toC;
+
+      // Frozen tile slip: slides player 1 extra square in movement direction if free & in bounds
+      if (this.frozenTiles.has(`${toR},${toC}`)) {
+        const dr = Math.sign(toR - fromR);
+        const dc = Math.sign(toC - fromC);
+        const sr = toR + dr;
+        const sc = toC + dc;
+        if (
+          inBounds(sr, sc) &&
+          !this._getEnemyAt(sr, sc) &&
+          !this.iceBlocks.some((b) => b.r === sr && b.c === sc) &&
+          this._getBossCellKindAt(sr, sc) !== 'shield'
+        ) {
+          p.r = sr;
+          p.c = sc;
+          this._addEffect('floating_text', {
+            r: sr,
+            c: sc,
+            text: '¡Resbala!',
+            color: '#7dd3fc',
+            duration: 0.55,
+          });
+        }
+      }
       return;
     }
 
@@ -305,7 +458,7 @@ export class RpgEngine {
       this._addEffect('kill_burst', { r: toR, c: toC, duration: 0.42 });
       this.onEvent({ type: 'enemyKilled', enemy: targetEnemy, r: toR, c: toC });
 
-      if (this.enemies.length === 0) {
+      if (this.enemies.length === 0 && !this.boss) {
         this.status = 'victory';
         this.onEvent({ type: 'victory', elapsedSec: this.elapsedSec, kills: this.kills });
       }
@@ -498,7 +651,22 @@ export class RpgEngine {
       }
     }
 
-    // 5. Tick ephemeral visual effects
+    // 5. Update Boss 3-phase cycle & board hazards (frozen tiles + ice blocks)
+    if (this.boss && this.boss.hp > 0) {
+      this._updateBoss(dt);
+      if (this.status !== 'playing') return;
+    }
+
+    for (const [key, tile] of this.frozenTiles.entries()) {
+      tile.ttl -= dt;
+      if (tile.ttl <= 0) this.frozenTiles.delete(key);
+    }
+    for (let i = this.iceBlocks.length - 1; i >= 0; i--) {
+      this.iceBlocks[i].ttl -= dt;
+      if (this.iceBlocks[i].ttl <= 0) this.iceBlocks.splice(i, 1);
+    }
+
+    // 6. Tick ephemeral visual effects
     for (let i = this.effects.length - 1; i >= 0; i--) {
       this.effects[i].elapsed += dt;
       if (this.effects[i].elapsed >= this.effects[i].duration) {
@@ -702,5 +870,441 @@ export class RpgEngine {
       duration: payload.duration || 0.35,
       ...payload,
     });
+  }
+
+  /* ========================================================================
+     Modular Boss 3-Phase Engine (Roam -> Warn (!) -> Execute)
+     ======================================================================== */
+
+  getBossAnchor() {
+    if (!this.boss) return { r: 0, c: 0 };
+    return {
+      r: Math.max(0, Math.min(8 - this.boss.height, Math.round(this.boss.y))),
+      c: Math.max(0, Math.min(8 - this.boss.width, Math.round(this.boss.x))),
+    };
+  }
+
+  _getBossCellKindAt(r, c) {
+    if (!this.boss || this.boss.hp <= 0) return null;
+    const anchor = this.getBossAnchor();
+    const dr = r - anchor.r;
+    const dc = c - anchor.c;
+    // Check shielded column first (e.g., El Goliat Ajedrezado's 1x3 left Tower Shield)
+    if (this.boss.bodyCollisionActive && this.boss.shieldCells.length > 0) {
+      for (let i = 0; i < this.boss.shieldCells.length; i++) {
+        if (this.boss.shieldCells[i][0] === dr && this.boss.shieldCells[i][1] === dc) {
+          return 'shield';
+        }
+      }
+    }
+    for (let i = 0; i < this.boss.cells.length; i++) {
+      if (this.boss.cells[i][0] === dr && this.boss.cells[i][1] === dc) {
+        return 'body';
+      }
+    }
+    return null;
+  }
+
+  _ensurePlayerNotTrapped() {
+    const p = this.player;
+    if (!p) return;
+    p.r = Math.max(0, Math.min(7, p.r));
+    p.c = Math.max(0, Math.min(7, p.c));
+
+    // Only eject if player ended up inside a solid ice block or shielded column
+    const blockedByIce = this.iceBlocks.some((b) => b.r === p.r && b.c === p.c);
+    const blockedByShield = this._getBossCellKindAt(p.r, p.c) === 'shield';
+    if (!blockedByIce && !blockedByShield) return;
+
+    // BFS outward to nearest safe in-bounds square
+    const queue = [{ r: p.r, c: p.c }];
+    const visited = new Set([`${p.r},${p.c}`]);
+    while (queue.length > 0) {
+      const cur = queue.shift();
+      for (const [dr, dc] of KING_DELTAS) {
+        const nr = cur.r + dr;
+        const nc = cur.c + dc;
+        if (!inBounds(nr, nc)) continue;
+        const key = `${nr},${nc}`;
+        if (visited.has(key)) continue;
+        visited.add(key);
+        const isSafe =
+          !this.iceBlocks.some((b) => b.r === nr && b.c === nc) &&
+          this._getBossCellKindAt(nr, nc) !== 'shield' &&
+          !this._getEnemyAt(nr, nc);
+        if (isSafe) {
+          p.r = nr;
+          p.c = nc;
+          return;
+        }
+        queue.push({ r: nr, c: nc });
+      }
+    }
+  }
+
+  _updateBoss(dt) {
+    const b = this.boss;
+    if (!b || b.hp <= 0) return;
+
+    if (b.hitFlashTimer > 0) {
+      b.hitFlashTimer = Math.max(0, b.hitFlashTimer - dt);
+    }
+
+    b.phaseTimer -= dt;
+
+    if (b.phase === 'roam') {
+      b.bodyCollisionActive = true;
+      b.weaponProgress = 0;
+      this._stepBossRoam(b, dt);
+
+      if (b.phaseTimer <= 0) {
+        // Transition to Phase 2: Warn (!) — disable body collision so player is never trapped
+        const attack = b.attacks[b.attackIndex % b.attacks.length];
+        b.attackIndex = (b.attackIndex + 1) % b.attacks.length;
+        const plan = this._buildBossAttackPlan(b, attack);
+
+        b.phase = 'warn';
+        b.bodyCollisionActive = false;
+        b.activeAttack = attack;
+        b.dangerSquares = plan.dangerSquares;
+        b.leapTarget = plan.leapTarget || null;
+        b.ramTarget = plan.ramTarget || null;
+        b.strikeApplied = false;
+        b.phaseTimer = attack.telegraphSec;
+        b.weaponProgress = 0;
+
+        this.onEvent({ type: 'bossWarn', boss: b, attack });
+      }
+    } else if (b.phase === 'warn') {
+      // Wind-up weapon visual progress during telegraph
+      const total = b.activeAttack?.telegraphSec || 1.2;
+      b.weaponProgress = Math.min(1, 1 - Math.max(0, b.phaseTimer) / total);
+
+      if (b.phaseTimer <= 0) {
+        // Transition to Phase 3: Execute
+        b.phase = 'execute';
+        b.phaseTimer = b.activeAttack?.executeSec || 0.42;
+        b.strikeApplied = false;
+        b.weaponProgress = 0;
+        this.onEvent({ type: 'bossExecute', boss: b, attack: b.activeAttack });
+      }
+    } else if (b.phase === 'execute') {
+      const total = b.activeAttack?.executeSec || 0.42;
+      b.weaponProgress = Math.min(1, 1 - Math.max(0, b.phaseTimer) / total);
+
+      // Smooth ram/leap movement during execute phase
+      if (b.ramTarget) {
+        b.y += (b.ramTarget.y - b.y) * Math.min(1, dt * 10);
+        b.x += (b.ramTarget.x - b.x) * Math.min(1, dt * 10);
+      }
+      if (b.leapTarget && b.weaponProgress >= 0.45) {
+        b.x = b.leapTarget.x;
+        b.y = b.leapTarget.y;
+      }
+
+      // Apply damage ONLY on squares marked with '!'
+      if (!b.strikeApplied && b.weaponProgress >= 0.35) {
+        b.strikeApplied = true;
+        this._applyBossStrike(b);
+        if (this.status !== 'playing') return;
+      }
+
+      if (b.phaseTimer <= 0) {
+        if (b.ramTarget) {
+          b.x = b.ramTarget.x;
+          b.y = b.ramTarget.y;
+        }
+        if (b.leapTarget) {
+          b.x = b.leapTarget.x;
+          b.y = b.leapTarget.y;
+        }
+        b.phase = 'roam';
+        b.bodyCollisionActive = true;
+        b.activeAttack = null;
+        b.dangerSquares = [];
+        b.leapTarget = null;
+        b.ramTarget = null;
+        b.weaponProgress = 0;
+        b.phaseTimer = b.roamDurationSec;
+        this._ensurePlayerNotTrapped();
+      }
+    }
+  }
+
+  _stepBossRoam(b, dt) {
+    const maxX = 8 - b.width;
+    const maxY = 8 - b.height;
+
+    if (b.roamMode === 'vertical') {
+      // El Muro de Asedio: patrols smoothly up/down (kept in upper/mid area)
+      const capY = Math.min(maxY, 3);
+      b.y += b.roamDirY * b.roamSpeed * dt;
+      if (b.y >= capY) {
+        b.y = capY;
+        b.roamDirY = -1;
+      } else if (b.y <= 0) {
+        b.y = 0;
+        b.roamDirY = 1;
+      }
+      // Subtle horizontal drift toward player
+      const desiredX = Math.max(0, Math.min(maxX, this.player.c - Math.floor(b.width / 2)));
+      b.x += Math.sign(desiredX - b.x) * Math.min(Math.abs(desiredX - b.x), b.roamSpeed * 0.45 * dt);
+    } else if (b.roamMode === 'horizontal') {
+      // El Péndulo Solar: swings horizontally across upper half
+      b.x += b.roamDirX * b.roamSpeed * dt;
+      if (b.x >= maxX) {
+        b.x = maxX;
+        b.roamDirX = -1;
+      } else if (b.x <= 0) {
+        b.x = 0;
+        b.roamDirX = 1;
+      }
+    } else if (b.roamMode === 'columns') {
+      // El Acechador de las Dunas: glides swiftly along columns
+      b.x += b.roamDirX * b.roamSpeed * dt;
+      if (b.x >= maxX) {
+        b.x = maxX;
+        b.roamDirX = -1;
+      } else if (b.x <= 0) {
+        b.x = 0;
+        b.roamDirX = 1;
+      }
+      b.y = Math.max(0, Math.min(maxY, 1 + Math.sin(this.elapsedSec * 1.4) * 1.2));
+    } else if (b.roamMode === 'teleport') {
+      // La Aguja de Escarcha: short-distance teleports
+      b.roamTeleportTimer -= dt;
+      if (b.roamTeleportTimer <= 0) {
+        b.roamTeleportTimer = 1.15;
+        const stepX = (Math.random() < 0.5 ? -1 : 1) * (1 + Math.floor(Math.random() * 2));
+        const stepY = (Math.random() < 0.5 ? -1 : 1) * (1 + Math.floor(Math.random() * 2));
+        b.x = Math.max(0, Math.min(maxX, Math.round(b.x) + stepX));
+        b.y = Math.max(0, Math.min(maxY, Math.round(b.y) + stepY));
+        this._addEffect('hit_spark', { r: b.y + 1, c: b.x + 1, duration: 0.3 });
+      }
+    } else {
+      // 'orbit': smooth figure-8 / patrolling motion
+      b.x += b.roamDirX * b.roamSpeed * dt;
+      if (b.x >= maxX) {
+        b.x = maxX;
+        b.roamDirX = -1;
+      } else if (b.x <= 0) {
+        b.x = 0;
+        b.roamDirX = 1;
+      }
+      const capY = Math.min(maxY, 2.5);
+      b.y += b.roamDirY * b.roamSpeed * 0.55 * dt;
+      if (b.y >= capY) {
+        b.y = capY;
+        b.roamDirY = -1;
+      } else if (b.y <= 0) {
+        b.y = 0;
+        b.roamDirY = 1;
+      }
+    }
+  }
+
+  _buildBossAttackPlan(b, attack) {
+    const anchor = this.getBossAnchor();
+    const pr = this.player.r;
+    const pc = this.player.c;
+    const sqMap = new Map();
+    const addSq = (r, c) => {
+      if (inBounds(r, c)) sqMap.set(`${r},${c}`, { r, c });
+    };
+
+    let leapTarget = null;
+    let ramTarget = null;
+
+    switch (attack.pattern) {
+      case 'corridor_4x5': {
+        // Nvl 5 — El Muro de Asedio: 4x5 vertical corridor straight toward player's side
+        const startC = Math.max(0, Math.min(4, anchor.c));
+        const goingDown = pr >= anchor.r;
+        const startR = goingDown ? Math.min(3, anchor.r + b.height) : Math.max(0, anchor.r - 5);
+        for (let r = startR; r < startR + 5; r++) {
+          for (let c = startC; c < startC + 4; c++) addSq(r, c);
+        }
+        ramTarget = {
+          x: startC,
+          y: goingDown ? Math.min(8 - b.height, startR + 2) : Math.max(0, startR),
+        };
+        break;
+      }
+
+      case 'trident_diag_2x6': {
+        // Nvl 10 — El Goliat Ajedrezado: 2x6 diagonal trident thrust toward player
+        const dirR = pr >= anchor.r + 1 ? 1 : -1;
+        const dirC = pc >= anchor.c + 1 ? 1 : -1;
+        const startR = dirR > 0 ? anchor.r + 2 : anchor.r + 1;
+        const startC = dirC > 0 ? anchor.c + 2 : anchor.c;
+        for (let step = 0; step < 6; step++) {
+          const r = startR + dirR * step;
+          const c = startC + dirC * step;
+          addSq(r, c);
+          addSq(r, c - dirC);
+        }
+        break;
+      }
+
+      case 'trident_arc_sweep': {
+        // Nvl 10 — El Goliat Ajedrezado: wide crescent arc sweep below/in front of Boss
+        const baseR = Math.min(7, anchor.r + b.height);
+        for (let c = anchor.c - 1; c <= anchor.c + b.width; c++) {
+          addSq(baseR, c);
+          if (c >= anchor.c && c < anchor.c + b.width) {
+            addSq(baseR + 1, c);
+          } else {
+            addSq(baseR - 1, c);
+          }
+        }
+        break;
+      }
+
+      case 'khopesh_l_3x2':
+      case 'khopesh_l_4x2': {
+        // Nvl 15 — El Acechador de las Dunas: giant L-shaped chain whip (3x2 or 4x2)
+        const armLen = attack.pattern === 'khopesh_l_4x2' ? 4 : 3;
+        const dirC = pc >= anchor.c + 1 ? 1 : -1;
+        const startC = dirC > 0 ? anchor.c + b.width : anchor.c - 1;
+        const baseR = Math.max(0, Math.min(5, pr - 1));
+        // Vertical shaft of the L (armLen rows x 2 cols)
+        for (let r = baseR; r < baseR + armLen; r++) {
+          addSq(r, startC);
+          addSq(r, startC + dirC);
+        }
+        // Horizontal hook of the L (2 rows x 3 cols)
+        const hookR = Math.min(6, baseR + armLen - 1);
+        for (let dc = 0; dc < 3; dc++) {
+          addSq(hookR, startC + dirC * (dc + 1));
+          addSq(hookR + 1, startC + dirC * (dc + 1));
+        }
+        break;
+      }
+
+      case 'solar_bottom_waves': {
+        // Nvl 20 — El Péndulo Solar: sweeps the 4 bottom rows (rows 4..7), forcing player onto its body
+        for (let r = 4; r <= 7; r++) {
+          for (let c = 0; c < 8; c++) addSq(r, c);
+        }
+        break;
+      }
+
+      case 'solar_corner_cross': {
+        // Nvl 20 — El Péndulo Solar: 2-square-wide diagonal crosses toward all 4 corners
+        for (let i = 0; i < 8; i++) {
+          addSq(i, i);
+          addSq(i, i + 1);
+          addSq(i, 7 - i);
+          addSq(i, 6 - i);
+        }
+        break;
+      }
+
+      case 'frost_x_beams': {
+        // Nvl 25 — La Aguja de Escarcha: full diagonal X beams from its center
+        const cr = anchor.r + 1;
+        const cc = anchor.c + 1;
+        for (const [dr, dc] of DIAG_DIRS) {
+          let r = cr + dr;
+          let c = cc + dc;
+          while (inBounds(r, c)) {
+            addSq(r, c);
+            r += dr;
+            c += dc;
+          }
+        }
+        break;
+      }
+
+      case 'avalanche_split_2x8': {
+        // Nvl 30 — El Soberano de la Avalancha: 2x8 vertical column splitting the board
+        const col = Math.max(0, Math.min(6, pc));
+        for (let r = 0; r < 8; r++) {
+          addSq(r, col);
+          addSq(r, col + 1);
+        }
+        break;
+      }
+
+      case 'avalanche_leap_4x3': {
+        // Nvl 30 — El Soberano de la Avalancha: 4x3 leap impact + 1-square shockwave ring
+        const lx = Math.max(0, Math.min(8 - b.width, pc - 1));
+        const ly = Math.max(0, Math.min(8 - b.height, pr - 1));
+        leapTarget = { x: lx, y: ly };
+        for (let r = ly - 1; r <= ly + b.height; r++) {
+          for (let c = lx - 1; c <= lx + b.width; c++) {
+            addSq(r, c);
+          }
+        }
+        break;
+      }
+
+      default:
+        break;
+    }
+
+    return {
+      dangerSquares: Array.from(sqMap.values()),
+      leapTarget,
+      ramTarget,
+    };
+  }
+
+  _applyBossStrike(b) {
+    const p = this.player;
+    const attack = b.activeAttack;
+    if (!attack) return;
+
+    // 1. Check if player is inside any '!' danger square
+    const playerHit = b.dangerSquares.some((sq) => sq.r === p.r && sq.c === p.c);
+    if (playerHit && p.invulnTimer <= 0) {
+      p.hp = Math.max(0, p.hp - b.atk);
+      p.invulnTimer = p.hurtInvulnSec;
+      this._addEffect('hit_spark', { r: p.r, c: p.c, duration: 0.36 });
+      this._addEffect('floating_text', {
+        r: p.r,
+        c: p.c,
+        text: `-${b.atk} HP`,
+        color: '#f87171',
+        duration: 0.75,
+      });
+      this.onEvent({ type: 'playerHurt', boss: b, r: p.r, c: p.c, hpLeft: p.hp });
+
+      if (p.hp <= 0) {
+        this.status = 'defeat';
+        this.onEvent({ type: 'defeat', killer: b });
+        return;
+      }
+    }
+
+    // 2. Apply special biome post-effects
+    if (attack.pattern === 'frost_x_beams') {
+      const dur = attack.freezeDurationSec || 3.0;
+      for (let i = 0; i < b.dangerSquares.length; i++) {
+        const sq = b.dangerSquares[i];
+        this.frozenTiles.set(`${sq.r},${sq.c}`, { r: sq.r, c: sq.c, ttl: dur });
+      }
+      this.onEvent({ type: 'iceFreeze', count: b.dangerSquares.length });
+    } else if (attack.pattern === 'avalanche_split_2x8') {
+      const dur = attack.iceWallDurationSec || 7.5;
+      // Leave a temporary wall of 1-hit breakable ice blocks (never trapping player on their square)
+      this.iceBlocks = [];
+      for (let i = 0; i < b.dangerSquares.length; i++) {
+        const sq = b.dangerSquares[i];
+        if (sq.r === p.r && sq.c === p.c) continue;
+        // Leave alternating crystal wall clusters so player can either break through or flank
+        if ((sq.r + sq.c) % 2 === 0) {
+          this.iceBlocks.push({
+            uid: `ice_${this._uidSeq++}`,
+            r: sq.r,
+            c: sq.c,
+            hp: 1,
+            maxHp: 1,
+            ttl: dur,
+          });
+        }
+      }
+      this.onEvent({ type: 'iceFreeze', count: this.iceBlocks.length });
+    }
   }
 }

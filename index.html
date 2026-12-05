@@ -980,8 +980,21 @@
         </div>
 
         <div class="rpg-layout">
-          <!-- Left: Real-Time 8x8 Board + Result Overlay -->
+          <!-- Left: Real-Time 8x8 Board + Top Boss HP Bar + Result Overlay -->
           <div class="rpg-board-stage">
+            <div id="rpg-boss-bar-wrap" class="rpg-boss-bar-wrap hidden" aria-label="Vida del Boss">
+              <div class="rpg-boss-bar-head">
+                <div class="rpg-boss-title-group">
+                  <span id="rpg-boss-badge" class="rpg-boss-badge">Nvl 5 · Sub-Boss Campo</span>
+                  <strong id="rpg-boss-name">El Muro de Asedio</strong>
+                </div>
+                <span id="rpg-boss-hp-text" class="rpg-boss-hp-text">25 / 25 HP</span>
+              </div>
+              <div class="rpg-boss-hp-track">
+                <div id="rpg-boss-hp-fill" class="rpg-boss-hp-fill" style="width: 100%"></div>
+              </div>
+            </div>
+
             <div class="rpg-cd-strip" aria-label="Recarga de movimiento">
               <div class="rpg-cd-track">
                 <div id="rpg-cd-fill" class="rpg-cd-fill is-ready" style="width: 100%"></div>

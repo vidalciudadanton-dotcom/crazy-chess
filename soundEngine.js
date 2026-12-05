@@ -415,6 +415,31 @@ class SoundEngine {
     this._playTone(523.25, 659.25, 0.16, 'triangle', 0.09, 0.1);
     this._playTone(659.25, 783.99, 0.28, 'sine', 0.1, 0.2);
   }
+
+  playRpgBossWarn() {
+    this._playTone(170, 260, 0.22, 'sawtooth', 0.08, 0);
+    this._playTone(260, 340, 0.18, 'triangle', 0.07, 0.14);
+  }
+
+  playRpgBossSlam() {
+    this._playTone(95, 36, 0.36, 'sawtooth', 0.14, 0);
+    this._playNoiseBurst(0.24, 0.13, 620, 0);
+  }
+
+  playRpgShieldDeflect() {
+    this._playTone(640, 420, 0.14, 'triangle', 0.1, 0);
+    this._playTone(920, 680, 0.1, 'sine', 0.07, 0.02);
+  }
+
+  playRpgIceFreeze() {
+    this._playTone(880, 1320, 0.18, 'sine', 0.07, 0);
+    this._playNoiseBurst(0.18, 0.07, 2600, 0.02);
+  }
+
+  playRpgIceBreak() {
+    this._playTone(720, 240, 0.14, 'triangle', 0.09, 0);
+    this._playNoiseBurst(0.14, 0.1, 2200, 0);
+  }
 }
 
 export const soundEngine = new SoundEngine();

@@ -161,6 +161,24 @@ export class RpgView {
       case 'enemyMoveStart':
         soundEngine.playMove();
         break;
+      case 'bossWarn':
+        soundEngine.playRpgBossWarn();
+        break;
+      case 'bossExecute':
+        soundEngine.playRpgBossSlam();
+        break;
+      case 'bossHit':
+        soundEngine.playRpgHit();
+        break;
+      case 'bossShieldDeflect':
+        soundEngine.playRpgShieldDeflect();
+        break;
+      case 'iceFreeze':
+        soundEngine.playRpgIceFreeze();
+        break;
+      case 'iceBreak':
+        soundEngine.playRpgIceBreak();
+        break;
       case 'victory':
         soundEngine.playRpgVictory();
         this._syncBannerOverlay();
@@ -370,6 +388,51 @@ export class RpgView {
     const p = this.engine.player;
     const ready = this.engine.canPlayerActNow();
 
+    // 0A. Frozen Tiles (3.0s glacial cyan frost squares from La Aguja de Escarcha)
+    for (const tile of this.engine.frozenTiles.values()) {
+      const fx = tile.c * 100;
+      const fy = tile.r * 100;
+      const op = Math.min(0.85, 0.35 + (tile.ttl / 3.0) * 0.5);
+      parts.push(
+        `<rect x="${fx + 3}" y="${fy + 3}" width="94" height="94" rx="8" fill="rgba(56, 189, 248, ${(op * 0.45).toFixed(2)})" stroke="#7dd3fc" stroke-width="4" opacity="${op.toFixed(2)}" />` +
+        `<path d="M ${fx + 18} ${fy + 18} L ${fx + 82} ${fy + 82} M ${fx + 82} ${fy + 18} L ${fx + 18} ${fy + 82}" stroke="#e0f2fe" stroke-width="3" opacity="${(op * 0.7).toFixed(2)}" />`
+      );
+    }
+
+    // 0B. 1-Hit Breakable Ice Blocks (from El Soberano de la Avalancha)
+    for (let i = 0; i < this.engine.iceBlocks.length; i++) {
+      const blk = this.engine.iceBlocks[i];
+      const bx = blk.c * 100;
+      const by = blk.r * 100;
+      parts.push(
+        `<rect x="${bx + 8}" y="${by + 8}" width="84" height="84" rx="12" fill="rgba(14, 165, 233, 0.78)" stroke="#e0f2fe" stroke-width="5" />` +
+        `<polygon points="${bx + 16},${by + 16} ${bx + 54},${by + 16} ${bx + 16},${by + 54}" fill="rgba(255,255,255,0.42)" />` +
+        `<path d="M ${bx + 28} ${by + 74} L ${bx + 52} ${by + 48} L ${bx + 72} ${by + 58}" fill="none" stroke="#0c4a6e" stroke-width="4" stroke-linecap="round" />`
+      );
+    }
+
+    // 0C. Titanic Multi-Square Boss Body & Articulated Weapon
+    if (this.engine.boss && this.engine.boss.hp > 0) {
+      parts.push(this._renderBossSvg(this.engine.boss));
+    }
+
+    // 0D. Boss '!' Danger Squares (high-contrast biome-colored warnings, 100% scalable)
+    if (this.engine.boss && this.engine.boss.dangerSquares.length > 0) {
+      const b = this.engine.boss;
+      const isExec = b.phase === 'execute';
+      const pulse = 0.75 + Math.sin(this.engine.elapsedSec * 14) * 0.22;
+      for (let i = 0; i < b.dangerSquares.length; i++) {
+        const sq = b.dangerSquares[i];
+        const sx = sq.c * 100;
+        const sy = sq.r * 100;
+        const fill = isExec ? b.warnColor : b.warnBg;
+        parts.push(
+          `<rect x="${sx + 4}" y="${sy + 4}" width="92" height="92" rx="10" fill="${fill}" stroke="${b.warnColor}" stroke-width="${isExec ? 8 : 6}" opacity="${isExec ? 0.92 : pulse.toFixed(2)}" />` +
+          `<text x="${sx + 50}" y="${sy + 68}" text-anchor="middle" font-size="54" font-weight="900" fill="${isExec ? '#ffffff' : b.warnColor}" stroke="#111" stroke-width="7" paint-order="stroke">!</text>`
+        );
+      }
+    }
+
     // 1. Player valid 8-direction target hints
     const validTargets = this.engine.getPlayerValidTargets();
     for (let i = 0; i < validTargets.length; i++) {
@@ -522,6 +585,130 @@ export class RpgView {
     this.overlaySvg.innerHTML = parts.join('');
   }
 
+  _renderBossSvg(b) {
+    const bx = b.x * 100;
+    const by = b.y * 100;
+    const bw = b.width * 100;
+    const bh = b.height * 100;
+    const cx = bx + bw / 2;
+    const cy = by + bh / 2;
+    const bodyOp = b.phase === 'warn' ? 0.68 : 0.95;
+    const fillMain = b.hitFlashTimer > 0
+      ? '#fef08a'
+      : b.biomeId === 'desert'
+        ? '#78350f'
+        : b.biomeId === 'snow'
+          ? '#0c4a6e'
+          : '#3f3f46';
+    const fillInner = b.hitFlashTimer > 0
+      ? '#fde047'
+      : b.biomeId === 'desert'
+        ? '#b45309'
+        : b.biomeId === 'snow'
+          ? '#0284c7'
+          : '#52525b';
+    const trim = b.warnColor;
+
+    const out = [];
+    out.push(`<g opacity="${bodyOp}">`);
+
+    // 1. Multi-square titanic chess chassis (supports rect or '+' cross footprint)
+    for (let i = 0; i < b.cells.length; i++) {
+      const [dr, dc] = b.cells[i];
+      const rx = bx + dc * 100;
+      const ry = by + dr * 100;
+      out.push(
+        `<rect x="${rx + 3}" y="${ry + 3}" width="94" height="94" rx="12" fill="${fillMain}" stroke="#111" stroke-width="5" />` +
+        `<rect x="${rx + 12}" y="${ry + 12}" width="76" height="76" rx="8" fill="${fillInner}" opacity="0.55" />`
+      );
+    }
+
+    // 2. Central Chess Emblem (Titanic Crown / Rook Battlements)
+    out.push(
+      `<path d="M ${cx - 44} ${cy + 26} L ${cx - 52} ${cy - 22} L ${cx - 22} ${cy - 4} L ${cx} ${cy - 36} L ${cx + 22} ${cy - 4} L ${cx + 52} ${cy - 22} L ${cx + 44} ${cy + 26} Z" fill="${trim}" stroke="#111" stroke-width="6" stroke-linejoin="round" />` +
+      `<circle cx="${cx - 18}" cy="${cy + 6}" r="7" fill="#111" />` +
+      `<circle cx="${cx + 18}" cy="${cy + 6}" r="7" fill="#111" />`
+    );
+
+    // 3. Shielded Column Visual (El Goliat Ajedrezado's left 1x3 Tower Shield)
+    if (b.bodyCollisionActive && b.shieldCells && b.shieldCells.length > 0) {
+      for (let i = 0; i < b.shieldCells.length; i++) {
+        const [dr, dc] = b.shieldCells[i];
+        const sx = bx + dc * 100;
+        const sy = by + dr * 100;
+        out.push(
+          `<rect x="${sx + 5}" y="${sy + 5}" width="90" height="90" rx="10" fill="rgba(250, 204, 21, 0.34)" stroke="#facc15" stroke-width="7" />` +
+          `<path d="M ${sx + 26} ${sy + 24} L ${sx + 74} ${sy + 24} L ${sx + 74} ${sy + 56} L ${sx + 50} ${sy + 78} L ${sx + 26} ${sy + 56} Z" fill="#eab308" stroke="#111" stroke-width="5" />`
+        );
+      }
+    }
+
+    // 4. Articulated Weapon / Arm Animation (winds up during 'warn', swings/slams during 'execute')
+    const swing =
+      b.phase === 'warn'
+        ? -28 * b.weaponProgress
+        : b.phase === 'execute'
+          ? -28 + 86 * easeOutCubic(b.weaponProgress)
+          : Math.sin(this.engine.elapsedSec * 2.5) * 6;
+    const armX = bx + bw - 18;
+    const armY = cy;
+
+    if (b.visualTheme === 'siege_wall') {
+      // Ariete de Hierro (front iron battering ram)
+      const ramOff = b.phase === 'warn' ? -18 * b.weaponProgress : b.phase === 'execute' ? 32 * b.weaponProgress : 0;
+      out.push(
+        `<g transform="translate(0, ${ramOff.toFixed(1)})">` +
+        `<rect x="${bx + 20}" y="${by + bh - 26}" width="${bw - 40}" height="34" rx="10" fill="#71717a" stroke="#111" stroke-width="6" />` +
+        `<polygon points="${cx - 48},${by + bh + 8} ${cx},${by + bh + 34} ${cx + 48},${by + bh + 8}" fill="#ef4444" stroke="#111" stroke-width="5" />` +
+        `</g>`
+      );
+    } else if (b.visualTheme === 'checkered_goliath') {
+      // Tridente on right arm
+      out.push(
+        `<g transform="rotate(${swing.toFixed(1)} ${armX} ${armY})">` +
+        `<line x1="${armX}" y1="${armY - 90}" x2="${armX}" y2="${armY + 95}" stroke="#e4e4e7" stroke-width="12" stroke-linecap="round" />` +
+        `<path d="M ${armX - 28} ${armY + 62} L ${armX - 28} ${armY + 106} M ${armX} ${armY + 66} L ${armX} ${armY + 118} M ${armX + 28} ${armY + 62} L ${armX + 28} ${armY + 106} M ${armX - 28} ${armY + 76} L ${armX + 28} ${armY + 76}" stroke="#ef4444" stroke-width="8" stroke-linecap="round" />` +
+        `</g>`
+      );
+    } else if (b.visualTheme === 'dune_stalker') {
+      // Khopesh Encadenada
+      out.push(
+        `<g transform="rotate(${swing.toFixed(1)} ${armX} ${armY})">` +
+        `<line x1="${armX}" y1="${armY}" x2="${armX + 52}" y2="${armY + 68}" stroke="#d97706" stroke-width="9" stroke-dasharray="12 8" />` +
+        `<path d="M ${armX + 46} ${armY + 58} C ${armX + 86} ${armY + 66} ${armX + 84} ${armY + 118} ${armX + 36} ${armY + 124} L ${armX + 52} ${armY + 96} Z" fill="#fbbf24" stroke="#111" stroke-width="5" />` +
+        `</g>`
+      );
+    } else if (b.visualTheme === 'solar_pendulum') {
+      // Guadaña de Péndulo sweeping below body
+      const pendAngle = b.phase === 'execute' ? -55 + 110 * b.weaponProgress : Math.sin(this.engine.elapsedSec * 2.8) * 32;
+      out.push(
+        `<g transform="rotate(${pendAngle.toFixed(1)} ${cx} ${by + bh - 30})">` +
+        `<line x1="${cx}" y1="${by + bh - 30}" x2="${cx}" y2="${by + bh + 90}" stroke="#f59e0b" stroke-width="12" stroke-linecap="round" />` +
+        `<path d="M ${cx - 70} ${by + bh + 66} Q ${cx} ${by + bh + 122} ${cx + 70} ${by + bh + 66} Q ${cx} ${by + bh + 92} ${cx - 70} ${by + bh + 66} Z" fill="#fde047" stroke="#111" stroke-width="6" />` +
+        `</g>`
+      );
+    } else if (b.visualTheme === 'frost_spire') {
+      // Incensario Glacial
+      out.push(
+        `<g transform="rotate(${swing.toFixed(1)} ${cx} ${cy})">` +
+        `<line x1="${cx}" y1="${cy}" x2="${cx + 72}" y2="${cy + 46}" stroke="#7dd3fc" stroke-width="8" />` +
+        `<polygon points="${cx + 72},${cy + 20} ${cx + 96},${cy + 46} ${cx + 72},${cy + 72} ${cx + 48},${cy + 46}" fill="#38bdf8" stroke="#111" stroke-width="5" />` +
+        `</g>`
+      );
+    } else {
+      // Cuchilla de Hielo (El Soberano de la Avalancha)
+      out.push(
+        `<g transform="rotate(${swing.toFixed(1)} ${armX} ${armY})">` +
+        `<polygon points="${armX - 16},${armY - 12} ${armX + 16},${armY - 12} ${armX + 22},${armY + 92} ${armX},${armY + 132} ${armX - 22},${armY + 92}" fill="#7dd3fc" stroke="#111" stroke-width="6" />` +
+        `<line x1="${armX}" y1="${armY - 6}" x2="${armX}" y2="${armY + 116}" stroke="#e0f2fe" stroke-width="5" />` +
+        `</g>`
+      );
+    }
+
+    out.push('</g>');
+    return out.join('');
+  }
+
   /* ========================================================================
      Arena HUD, Preset Selector & Bestiary Legend
      ======================================================================== */
@@ -541,7 +728,30 @@ export class RpgView {
     if (hpEl) hpEl.textContent = `${p.hp}/${p.maxHp}`;
     if (atkEl) atkEl.textContent = String(p.atk);
     if (kbEl) kbEl.textContent = `${p.knockback}`;
-    if (enemiesEl) enemiesEl.textContent = `${this.engine.enemies.length}`;
+    if (enemiesEl) enemiesEl.textContent = `${this.engine.enemies.length + (this.engine.boss ? 1 : 0)}`;
+
+    // Sync Top Boss HP Bar above the board
+    const bossWrap = document.getElementById('rpg-boss-bar-wrap');
+    if (bossWrap) {
+      const b = this.engine.boss;
+      if (b && b.hp > 0) {
+        bossWrap.classList.remove('hidden');
+        const badgeEl = document.getElementById('rpg-boss-badge');
+        const nameEl = document.getElementById('rpg-boss-name');
+        const hpTextEl = document.getElementById('rpg-boss-hp-text');
+        const hpFillEl = document.getElementById('rpg-boss-hp-fill');
+        const biomeLabel = b.biomeId === 'desert' ? 'Desierto' : b.biomeId === 'snow' ? 'Nieve' : 'Campo';
+        if (badgeEl) badgeEl.textContent = `Nvl ${b.level} · ${b.tier} ${biomeLabel}`;
+        if (nameEl) nameEl.textContent = `${b.name} (${b.weaponName})`;
+        if (hpTextEl) hpTextEl.textContent = `${b.hp} / ${b.maxHp} HP`;
+        if (hpFillEl) {
+          hpFillEl.style.width = `${Math.max(0, Math.min(100, (b.hp / b.maxHp) * 100))}%`;
+          hpFillEl.style.background = b.warnColor;
+        }
+      } else {
+        bossWrap.classList.add('hidden');
+      }
+    }
 
     if (cdFillEl && cdTextEl) {
       const ready = this.engine.canPlayerActNow();
