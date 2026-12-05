@@ -217,7 +217,7 @@ export class RpgView {
       `<div class="rpg-stat-pill"><span>⛓️ Combo</span><strong>${stats.comboCharges} (${stats.comboWindowSec.toFixed(1)}s)</strong></div>` +
       `<div class="rpg-stat-pill"><span>💨 Knockback</span><strong>1 (fijo)</strong></div>` +
       `<div class="rpg-stat-pill"><span>🧭 Alcance</span><strong>${rangeLabel}</strong></div>` +
-      `<div class="rpg-stat-pill"><span>🔮 Poder Mágico</span><strong>+${stats.spellDamageBonus} · -${spellCdPct}% CD</strong></div>` +
+      `<div class="rpg-stat-pill"><span>🔮 CD Hechizos</span><strong>-${spellCdPct}%</strong></div>` +
       `<div class="rpg-stat-pill"><span>🧊 Anti-Hielo</span><strong>${stats.iceImmune ? 'SÍ' : 'No'}</strong></div>` +
       `</div>`;
     root.appendChild(statsCard);
@@ -325,7 +325,7 @@ export class RpgView {
         `<div class="rpg-slot-top"><span>Ranura ${idx + 1}</span><span class="rpg-key-chip">${idx + 1}</span></div>` +
         (spell
           ? `<strong>${spell.icon} ${spell.name}</strong>` +
-            `<span class="rpg-item-stat">💥 Daño: <strong>${eff.damage}</strong> · ⏱ CD: <strong>${eff.cooldownSec.toFixed(1)}s</strong></span>` +
+            `<span class="rpg-item-stat">💥 Daño: <strong>${eff.damage} (${eff.atkPct}% ATK)</strong> · ⏱ CD: <strong>${eff.cooldownSec.toFixed(1)}s</strong></span>` +
             `<span class="rpg-item-stat">${spell.castSummary}</span>`
           : `<strong>Vacía</strong><span class="rpg-item-stat">Equipa un hechizo forjado abajo</span>`);
       if (spell) {
@@ -380,7 +380,7 @@ export class RpgView {
         card.className = `rpg-item-card ${eqIdx !== -1 ? 'is-equipped' : ''}`;
         card.innerHTML =
           `<div class="rpg-item-head"><span class="rpg-item-slot-tag">${spell.icon} ${spell.name}</span><span class="rpg-biome-badge">${eqIdx !== -1 ? `Ranura ${eqIdx + 1}` : 'En libro'}</span></div>` +
-          `<span class="rpg-item-stat">💥 Daño efectivo: <strong>${eff.damage}</strong> · ⏱ CD efectivo: <strong>${eff.cooldownSec.toFixed(1)}s</strong></span>` +
+          `<span class="rpg-item-stat">💥 Daño: <strong>${eff.damage} (${eff.atkPct}% ATK)</strong> · ⏱ CD: <strong>${eff.cooldownSec.toFixed(1)}s</strong></span>` +
           `<span class="rpg-item-stat">${spell.desc}</span>`;
 
         const btnRow = document.createElement('div');
@@ -424,7 +424,7 @@ export class RpgView {
       `<span class="field-label">🔮 Forja Arcana · Hechizos Activos</span>` +
       `<span class="rpg-currency-pill is-mana">💎 ${cores} Cores de Maná</span>` +
       `</div>` +
-      `<p class="rpg-tip-text">Derrota por primera vez a cada <strong>Sub-Boss (+1 💎)</strong> y <strong>Boss de Bioma (+3 💎)</strong> para obtener Cores de Maná. Equipa hasta <strong>3 hechizos</strong> en Inventario → Hechizos. Su daño y cooldown escalan con tus mejoras mágicas y anillos.</p>`;
+      `<p class="rpg-tip-text">Derrota por primera vez a cada <strong>Sub-Boss (+1 💎)</strong> y <strong>Boss de Bioma (+3 💎)</strong> para obtener Cores de Maná. Equipa hasta <strong>3 hechizos</strong> en Inventario → Hechizos. Su daño escala directamente con tu <strong>ATK total (${stats.atk})</strong> y su cooldown con tus mejoras mágicas.</p>`;
     root.appendChild(intro);
 
     const grid = document.createElement('div');
@@ -444,7 +444,7 @@ export class RpgView {
         `<span class="rpg-mana-cost">💎 ${spell.coreCost} ${spell.coreCost === 1 ? 'Core' : 'Cores'}</span>` +
         `</div>` +
         `<div class="rpg-spell-metrics">` +
-        `<span>💥 Daño: <strong>${eff.damage}</strong></span>` +
+        `<span>💥 Daño: <strong>${eff.damage}</strong> (${eff.atkPct}% ATK)</span>` +
         `<span>⏱ CD: <strong>${eff.cooldownSec.toFixed(1)}s</strong></span>` +
         `</div>` +
         `<span class="rpg-spell-cast-tag">${spell.castSummary}</span>` +
@@ -1202,12 +1202,12 @@ export class RpgView {
       btn.className = `rpg-spell-btn ${slot ? '' : 'is-empty'}`;
       if (slot) {
         btn.style.setProperty('--spell-accent', slot.def.color);
-        btn.title = `${slot.def.name} · Daño ${slot.damage} · CD ${slot.cooldownSec.toFixed(1)}s — ${slot.def.desc}`;
+        btn.title = `${slot.def.name} · Daño ${slot.damage} (${slot.atkPct}% ATK) · CD ${slot.cooldownSec.toFixed(1)}s — ${slot.def.desc}`;
         btn.innerHTML =
           `<div class="rpg-spell-btn-cd-fill" style="height: 0%"></div>` +
           `<div class="rpg-spell-btn-top"><span class="rpg-key-chip">${i + 1}</span><span class="rpg-spell-btn-cd-label">Listo</span></div>` +
           `<div class="rpg-spell-btn-main"><span class="rpg-spell-btn-icon">${slot.def.icon}</span><strong class="rpg-spell-btn-name">${slot.def.shortName}</strong></div>` +
-          `<span class="rpg-spell-btn-sub">💥 ${slot.damage} · ⏱ ${slot.cooldownSec.toFixed(1)}s</span>`;
+          `<span class="rpg-spell-btn-sub">💥 ${slot.damage} (${slot.atkPct}%) · ⏱ ${slot.cooldownSec.toFixed(1)}s</span>`;
         btn.addEventListener('click', () => this._toggleSpellAim(i));
       } else {
         btn.disabled = true;

@@ -187,6 +187,7 @@ export class RpgEngine {
         id: def.id,
         def,
         damage: eff.damage,
+        atkPct: eff.atkPct,
         cooldownSec: eff.cooldownSec,
         cooldownTimer: 0,
       };

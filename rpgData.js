@@ -1175,17 +1175,17 @@ export const RPG_UPGRADE_NODES = [
   },
   {
     id: 'spell_power',
-    name: 'Poder Arcano',
+    name: 'Celeridad Arcana',
     branch: 'vitality',
     icon: '🔮',
     x: 20,
     y: 82,
     requires: 'cd_2',
-    maxRank: 3,
+    maxRank: 2,
     baseCost: 3,
     costStep: 2,
-    effect: { spellDamageBonus: 1 },
-    desc: '+1 de daño base a todos los Hechizos por rango.',
+    effect: { spellCooldownMult: -0.06, comboWindowDelta: 0.1 },
+    desc: '-6 % al Cooldown de Hechizos y +0.10 s a la ventana de Combo por rango.',
   },
   {
     id: 'spell_haste',
@@ -1316,8 +1316,8 @@ export const RPG_SHOP_ITEMS = [
     biomeIndex: 2,
     price: 150,
     icon: '☀️',
-    stats: { comboWindowDelta: 0.25, cooldownDelta: -0.04, spellDamageBonus: 1 },
-    summary: '+0.25 s Ventana · -0.04 s CD · +1 Daño Hechizos',
+    stats: { comboWindowDelta: 0.25, cooldownDelta: -0.04, spellCooldownMult: -0.08 },
+    summary: '+0.25 s Ventana · -0.04 s CD · -8 % CD Hechizos',
   },
   {
     id: 'desert_relic',
@@ -1364,8 +1364,8 @@ export const RPG_SHOP_ITEMS = [
     biomeIndex: 3,
     price: 360,
     icon: '💎',
-    stats: { cooldownDelta: -0.06, comboWindowDelta: 0.25, spellDamageBonus: 2, spellCooldownMult: -0.1 },
-    summary: '-0.06 s CD · +0.25 s Ventana · +2 Daño Hechizos · -10 % CD Hechizos',
+    stats: { cooldownDelta: -0.06, comboWindowDelta: 0.25, spellCooldownMult: -0.15 },
+    summary: '-0.06 s CD · +0.25 s Ventana · -15 % CD Hechizos',
   },
   {
     id: 'snow_relic',
@@ -1445,7 +1445,6 @@ export function computeRpgPlayerStats(save) {
     iceImmune: false,
     relicFrostCombo: false,
     comboFinishCdRefundSec: 0,
-    spellDamageBonus: 0,
     spellCooldownMult: 1,
   };
 
@@ -1460,7 +1459,6 @@ export function computeRpgPlayerStats(save) {
     if (eff.comboWindowDelta) out.comboWindowSec += eff.comboWindowDelta * mult;
     if (eff.comboMicroPauseDelta) out.comboMicroPauseSec += eff.comboMicroPauseDelta * mult;
     if (eff.comboFinishCdRefundSec) out.comboFinishCdRefundSec += eff.comboFinishCdRefundSec * mult;
-    if (eff.spellDamageBonus) out.spellDamageBonus += eff.spellDamageBonus * mult;
     if (eff.spellCooldownMult) out.spellCooldownMult += eff.spellCooldownMult * mult;
     if (eff.orthoRange) out.orthoRange = Math.max(out.orthoRange, eff.orthoRange);
     if (eff.diagRange) out.diagRange = Math.max(out.diagRange, eff.diagRange);
@@ -1491,14 +1489,13 @@ export function computeRpgPlayerStats(save) {
   out.comboWindowSec = Number(Math.max(1.0, Math.min(3.0, out.comboWindowSec)).toFixed(2));
   out.comboMicroPauseSec = Number(Math.max(0.05, out.comboMicroPauseSec).toFixed(2));
   out.comboFinishCdRefundSec = Number(Math.max(0, Math.min(0.6, out.comboFinishCdRefundSec)).toFixed(2));
-  out.spellDamageBonus = Math.max(0, Math.round(out.spellDamageBonus));
   out.spellCooldownMult = Number(Math.max(0.55, Math.min(1, out.spellCooldownMult)).toFixed(2));
 
   return out;
 }
 
 /* ==========================================================================
-   Arcane Forge — 6 Active Spells (Crafted with Mana Cores, up to 3 Equipped)
+   Arcane Forge — 6 Active Spells (Damage scales directly with total player ATK)
    ========================================================================== */
 
 export const RPG_SPELLS = [
@@ -1509,11 +1506,11 @@ export const RPG_SPELLS = [
     icon: '🔥',
     coreCost: 1,
     cooldownSec: 8.0,
-    baseDamage: 3,
+    atkMult: 1.0,
     targetMode: 'any_cell',
     color: '#f97316',
     castSummary: 'Objetivo: cualquier casilla · Área 3×3',
-    desc: 'Apuntas a cualquier casilla del tablero y detona una explosión en área 3×3 que daña a todos los enemigos y casillas de Boss dentro de la zona.',
+    desc: 'Apuntas a cualquier casilla del tablero y detona una explosión en área 3×3 que inflige 100 % de tu ATK a enemigos y casillas de Boss.',
   },
   {
     id: 'dimensional_slash',
@@ -1522,11 +1519,11 @@ export const RPG_SPELLS = [
     icon: '⚡',
     coreCost: 2,
     cooldownSec: 7.0,
-    baseDamage: 4,
+    atkMult: 1.25,
     targetMode: 'adjacent_dir',
     color: '#a855f7',
     castSummary: 'Objetivo: 1 casilla adyacente (8 dirs) · Línea hasta el borde',
-    desc: 'Seleccionas una casilla adyacente (ortogonal o diagonal) para fijar la dirección y proyecta un corte lineal hasta el borde del tablero, dañando a todo enemigo en la trayectoria.',
+    desc: 'Seleccionas una casilla adyacente para fijar la dirección y proyecta un corte lineal hasta el borde del tablero, infligiendo 125 % de tu ATK.',
   },
   {
     id: 'repulse_wave',
@@ -1535,11 +1532,11 @@ export const RPG_SPELLS = [
     icon: '🌀',
     coreCost: 2,
     cooldownSec: 9.0,
-    baseDamage: 2,
+    atkMult: 0.75,
     targetMode: 'self',
     color: '#38bdf8',
     castSummary: 'Objetivo: tu propia casilla · Pulso 3×3 + Knockback 1',
-    desc: 'Se activa sobre tu propia casilla; emite un pulso 3×3 alrededor del jugador que inflige daño ligero y aplica 1 casilla de Knockback a todos los enemigos movibles adyacentes.',
+    desc: 'Se activa sobre tu propia casilla; emite un pulso 3×3 que inflige 75 % de tu ATK y aplica 1 casilla de Knockback a los enemigos movibles adyacentes.',
   },
   {
     id: 'frost_lance',
@@ -1548,11 +1545,11 @@ export const RPG_SPELLS = [
     icon: '❄️',
     coreCost: 2,
     cooldownSec: 6.5,
-    baseDamage: 6,
+    atkMult: 1.75,
     targetMode: 'single_target',
     color: '#0ea5e9',
-    castSummary: 'Objetivo: 1 enemigo o Boss · Daño alto + retraso',
-    desc: 'Impacto directo de alto daño sobre una única casilla objetivo (enemigo o Boss) que además retrasa su siguiente ataque.',
+    castSummary: 'Objetivo: 1 enemigo o Boss · Alto daño + retraso',
+    desc: 'Impacto directo de 175 % de tu ATK sobre una única casilla objetivo (enemigo o Boss) que además retrasa su siguiente ataque.',
   },
   {
     id: 'ethereal_step',
@@ -1561,11 +1558,11 @@ export const RPG_SPELLS = [
     icon: '✨',
     coreCost: 3,
     cooldownSec: 10.0,
-    baseDamage: 3,
+    atkMult: 1.0,
     targetMode: 'free_range_3',
     color: '#22d3ee',
-    castSummary: 'Objetivo: casilla libre hasta 3 casillas · Teletransporte + daño 3×3',
-    desc: 'Te teletransporta al instante a una casilla libre a una distancia de hasta 3 casillas sin gastar cargas de combo ni activar cooldown de movimiento, dañando las casillas adyacentes al aterrizar.',
+    castSummary: 'Objetivo: casilla libre hasta 3 casillas · Teletransporte + 3×3',
+    desc: 'Te teletransporta al instante a una casilla libre a hasta 3 casillas sin gastar combo ni activar CD de movimiento, infligiendo 100 % de tu ATK al aterrizar.',
   },
   {
     id: 'solar_judgment',
@@ -1574,11 +1571,11 @@ export const RPG_SPELLS = [
     icon: '☀️',
     coreCost: 4,
     cooldownSec: 14.0,
-    baseDamage: 5,
+    atkMult: 2.0,
     targetMode: 'any_cell',
     color: '#facc15',
     castSummary: 'Objetivo: cualquier casilla · Cruz amplia (+) de radio 3',
-    desc: 'Descarga un haz sagrado en forma de cruz amplia (+) centrada en la casilla elegida, infligiendo daño masivo (ideal para golpear varias casillas de un Boss a la vez).',
+    desc: 'Descarga un haz sagrado en cruz amplia (+) que inflige 200 % de tu ATK en la zona (ideal para golpear varias casillas de un Boss a la vez).',
   },
 ];
 
@@ -1587,11 +1584,13 @@ export function getRpgSpellDef(id) {
 }
 
 export function computeEffectiveSpellStats(spellDef, playerStats) {
-  if (!spellDef) return { damage: 0, cooldownSec: 1 };
-  const bonus = Math.max(0, Number(playerStats?.spellDamageBonus) || 0);
+  if (!spellDef) return { damage: 1, atkPct: 100, cooldownSec: 1 };
+  const totalAtk = Math.max(1, Number(playerStats?.atk) || RPG_PLAYER_BASE.atk);
+  const mult = Number(spellDef.atkMult) || 1;
   const cdMult = Math.max(0.55, Math.min(1, Number(playerStats?.spellCooldownMult) || 1));
   return {
-    damage: Math.max(1, Math.round(spellDef.baseDamage + bonus)),
+    damage: Math.max(1, Math.ceil(totalAtk * mult)),
+    atkPct: Math.round(mult * 100),
     cooldownSec: Number(Math.max(1.5, spellDef.cooldownSec * cdMult).toFixed(1)),
   };
 }
