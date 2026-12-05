@@ -50,7 +50,22 @@ import {
   unequipRpgSpellSlot,
 } from './rpgData.js';
 import { RpgEngine } from './rpgEngine.js';
+import {
+  MERCHANT_QUOTES,
+  getBiomeRarityPalette,
+  pxAlembicSvg,
+  pxGoldCoinSvg,
+  pxHeroKnightSvg,
+  pxIronLockSvg,
+  pxItemSpriteSvg,
+  pxManaCoreSvg,
+  pxMerchantSvg,
+  pxSpellAoeDiagramSvg,
+  pxSpellSpriteSvg,
+} from './rpgPixelArt.js';
 import { soundEngine } from './soundEngine.js';
+
+const RPG_UI_THEME_KEY = 'crazychess.rpg.uiTheme';
 
 const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 
@@ -75,6 +90,8 @@ export class RpgView {
     this.onOpenHubView = typeof options.onOpenHubView === 'function' ? options.onOpenHubView : () => {};
 
     this.save = loadRpgSave();
+    this.uiTheme = this._loadUiTheme(); // 'pixel' | 'modern'
+    this._alembicFlash = false;
     this.activeHubTab = 'world'; // 'world' | 'inventory' | 'upgrades' | 'shop' | 'spells'
     this.activeInventorySubTab = 'items'; // 'items' | 'spells'
     this.selectedUpgradeId = 'hp_1';
@@ -137,7 +154,44 @@ export class RpgView {
     this.renderHub();
   }
 
+  _loadUiTheme() {
+    try {
+      const val = localStorage.getItem(RPG_UI_THEME_KEY);
+      return val === 'modern' ? 'modern' : 'pixel';
+    } catch {
+      return 'pixel';
+    }
+  }
+
+  toggleUiTheme() {
+    this.uiTheme = this.uiTheme === 'pixel' ? 'modern' : 'pixel';
+    try {
+      localStorage.setItem(RPG_UI_THEME_KEY, this.uiTheme);
+    } catch {
+      // Ignore storage quota errors
+    }
+    soundEngine.playClick();
+    this.renderHub();
+  }
+
+  _syncUiTheme() {
+    const hubEl = document.getElementById('view-rpg-hub');
+    const isPixel = this.uiTheme === 'pixel';
+    if (hubEl) {
+      hubEl.classList.toggle('rpg-pixel-ui', isPixel);
+    }
+    const btn = document.getElementById('btn-rpg-ui-theme');
+    if (btn) {
+      btn.textContent = isPixel ? '👾 UI: Pixel RPG' : '✨ UI: Moderna';
+      if (!btn.dataset.wired) {
+        btn.dataset.wired = '1';
+        btn.addEventListener('click', () => this.toggleUiTheme());
+      }
+    }
+  }
+
   renderHub() {
+    this._syncUiTheme();
     const s = this.save;
     const goldEl = document.getElementById('rpg-hub-gold');
     const coinsEl = document.getElementById('rpg-hub-coins');
@@ -237,26 +291,37 @@ export class RpgView {
       `</div>`;
     root.appendChild(statsCard);
 
-    // 2. 4 Equipped Slots (Arma, Armadura, Anillo, Reliquia)
+    // 2. 4 Equipped Slots (Pixel RPG Hero Paper-Doll Sheet when Pixel UI is active)
+    const isPixel = this.uiTheme === 'pixel';
     const slotsCard = document.createElement('div');
-    slotsCard.className = 'rpg-hud-card';
+    slotsCard.className = `rpg-hud-card ${isPixel ? 'px-hero-sheet-card' : ''}`;
     const slotsHead = document.createElement('span');
     slotsHead.className = 'field-label';
-    slotsHead.textContent = 'Ranuras Equipadas';
+    slotsHead.textContent = isPixel ? 'Ficha de Héroe · Equipo Activo' : 'Ranuras Equipadas';
     slotsCard.appendChild(slotsHead);
 
-    const slotsGrid = document.createElement('div');
-    slotsGrid.className = 'rpg-slots-grid';
-    for (const slot of RPG_EQUIPMENT_SLOTS) {
+    const buildSlotCard = (slot) => {
       const itemId = s.equipment?.[slot.id];
       const item = itemId ? getRpgShopItem(itemId) : null;
+      const pal = getBiomeRarityPalette(item?.biomeIndex || 1);
       const box = document.createElement('div');
-      box.className = `rpg-slot-card ${item ? 'is-filled' : 'is-empty'}`;
+      box.className = `rpg-slot-card ${item ? 'is-filled' : 'is-empty'} ${isPixel ? 'px-slot-riveted' : ''}`;
+      if (isPixel && item) {
+        box.style.setProperty('--px-rarity-border', pal.border);
+        box.style.setProperty('--px-rarity-glow', pal.glow);
+      }
+      const iconHtml = isPixel
+        ? item
+          ? pxItemSpriteSvg(slot.id, item.biomeIndex, 'px-icon-lg')
+          : `<span class="px-slot-placeholder">${slot.icon}</span>`
+        : item
+          ? item.icon
+          : '';
       box.innerHTML =
-        `<div class="rpg-slot-top"><span>${slot.icon} ${slot.label}</span></div>` +
+        `<div class="rpg-slot-top"><span>${slot.icon} ${slot.label}</span>${isPixel && item ? `<span class="px-rarity-tag">B${item.biomeIndex}</span>` : ''}</div>` +
         (item
-          ? `<strong>${item.icon} ${item.name}</strong><span class="rpg-item-stat">${item.summary}</span>`
-          : `<strong>Vacío</strong><span class="rpg-item-stat">Compra equipo en Shop</span>`);
+          ? `<div class="px-slot-body">${iconHtml}<div class="px-slot-meta"><strong>${isPixel ? item.name : `${item.icon} ${item.name}`}</strong><span class="rpg-item-stat">${item.summary}</span></div></div>`
+          : `<div class="px-slot-body">${isPixel ? iconHtml : ''}<div class="px-slot-meta"><strong>Vacío</strong><span class="rpg-item-stat">Compra equipo en Shop</span></div></div>`);
       if (item) {
         const unBtn = document.createElement('button');
         unBtn.type = 'button';
@@ -269,9 +334,38 @@ export class RpgView {
         });
         box.appendChild(unBtn);
       }
-      slotsGrid.appendChild(box);
+      return box;
+    };
+
+    if (isPixel) {
+      const sheet = document.createElement('div');
+      sheet.className = 'px-paperdoll-grid';
+
+      const leftCol = document.createElement('div');
+      leftCol.className = 'px-paperdoll-col';
+      leftCol.append(buildSlotCard(RPG_EQUIPMENT_SLOTS[0]), buildSlotCard(RPG_EQUIPMENT_SLOTS[1]));
+
+      const centerStage = document.createElement('div');
+      centerStage.className = 'px-paperdoll-center';
+      centerStage.innerHTML =
+        `<div class="px-hero-pedestal">${pxHeroKnightSvg()}</div>` +
+        `<strong class="px-hero-title">HÉROE REAL</strong>` +
+        `<span class="px-hero-sub">HP ${stats.maxHp} · ATK ${stats.atk} · CMB ×${stats.comboCharges}</span>`;
+
+      const rightCol = document.createElement('div');
+      rightCol.className = 'px-paperdoll-col';
+      rightCol.append(buildSlotCard(RPG_EQUIPMENT_SLOTS[2]), buildSlotCard(RPG_EQUIPMENT_SLOTS[3]));
+
+      sheet.append(leftCol, centerStage, rightCol);
+      slotsCard.appendChild(sheet);
+    } else {
+      const slotsGrid = document.createElement('div');
+      slotsGrid.className = 'rpg-slots-grid';
+      for (const slot of RPG_EQUIPMENT_SLOTS) {
+        slotsGrid.appendChild(buildSlotCard(slot));
+      }
+      slotsCard.appendChild(slotsGrid);
     }
-    slotsCard.appendChild(slotsGrid);
     root.appendChild(slotsCard);
 
     // 3. Owned Items Backpack
@@ -295,16 +389,21 @@ export class RpgView {
         if (!item) continue;
         const isEq = s.equipment?.[item.slot] === item.id;
         const slotMeta = RPG_EQUIPMENT_SLOTS.find((sl) => sl.id === item.slot);
+        const pal = getBiomeRarityPalette(item.biomeIndex);
         const card = document.createElement('div');
-        card.className = `rpg-item-card ${isEq ? 'is-equipped' : ''}`;
+        card.className = `rpg-item-card ${isEq ? 'is-equipped' : ''} ${isPixel ? 'px-slot-riveted' : ''}`;
+        if (isPixel) {
+          card.style.setProperty('--px-rarity-border', pal.border);
+          card.style.setProperty('--px-rarity-glow', pal.glow);
+        }
         card.innerHTML =
           `<div class="rpg-item-head"><span class="rpg-item-slot-tag">${slotMeta?.icon || ''} ${slotMeta?.label || item.slot}</span><span class="rpg-biome-badge">Bioma ${item.biomeIndex}</span></div>` +
-          `<strong>${item.icon} ${item.name}</strong>` +
+          `<div class="px-card-title-row">${isPixel ? pxItemSpriteSvg(item.slot, item.biomeIndex, 'px-icon-md') : ''}<strong>${isPixel ? item.name : `${item.icon} ${item.name}`}</strong></div>` +
           `<span class="rpg-item-stat">${item.summary}</span>`;
         const actBtn = document.createElement('button');
         actBtn.type = 'button';
         actBtn.className = `btn btn-sm ${isEq ? 'btn-ghost' : 'btn-secondary'}`;
-        actBtn.textContent = isEq ? '✓ Equipado' : 'Equipar';
+        actBtn.textContent = isEq ? '✓ EQUIPADO' : 'Equipar';
         actBtn.disabled = isEq;
         actBtn.addEventListener('click', () => {
           soundEngine.playClick();
@@ -320,12 +419,15 @@ export class RpgView {
   }
 
   _renderInventorySpellsSection(root, s, stats) {
-    // 1. 3 Active Spell Slots (1, 2, 3)
+    const isPixel = this.uiTheme === 'pixel';
+    // 1. 3 Active Spell Slots (Open Grimoire in Pixel UI)
     const slotsCard = document.createElement('div');
-    slotsCard.className = 'rpg-hud-card';
+    slotsCard.className = `rpg-hud-card ${isPixel ? 'px-grimoire-card' : ''}`;
     const slotsHead = document.createElement('span');
     slotsHead.className = 'field-label';
-    slotsHead.textContent = 'Ranuras Activas de Combate (Atajos 1, 2 y 3)';
+    slotsHead.textContent = isPixel
+      ? '📖 Grimorio Activo · 3 Runas de Combate ([1] [2] [3])'
+      : 'Ranuras Activas de Combate (Atajos 1, 2 y 3)';
     slotsCard.appendChild(slotsHead);
 
     const slotsGrid = document.createElement('div');
@@ -335,14 +437,17 @@ export class RpgView {
       const spell = spellId ? getRpgSpellDef(spellId) : null;
       const eff = spell ? computeEffectiveSpellStats(spell, stats) : null;
       const box = document.createElement('div');
-      box.className = `rpg-slot-card ${spell ? 'is-filled' : 'is-empty'}`;
+      box.className = `rpg-slot-card ${spell ? 'is-filled' : 'is-empty'} ${isPixel ? 'px-rune-slot' : ''}`;
+      if (isPixel && spell) {
+        box.style.setProperty('--spell-accent', spell.color);
+      }
       box.innerHTML =
         `<div class="rpg-slot-top"><span>Ranura ${idx + 1}</span><span class="rpg-key-chip">${idx + 1}</span></div>` +
         (spell
-          ? `<strong>${spell.icon} ${spell.name}</strong>` +
+          ? `<div class="px-card-title-row">${isPixel ? pxSpellSpriteSvg(spell.id, spell.color, 'px-icon-md') : ''}<strong>${isPixel ? spell.name : `${spell.icon} ${spell.name}`}</strong>${isPixel ? pxSpellAoeDiagramSvg(spell.id, spell.color) : ''}</div>` +
             `<span class="rpg-item-stat">💥 Daño: <strong>${eff.damage} (${eff.atkPct}% ATK)</strong> · ⏱ CD: <strong>${eff.cooldownSec.toFixed(1)}s</strong></span>` +
             `<span class="rpg-item-stat">${spell.castSummary}</span>`
-          : `<strong>Vacía</strong><span class="rpg-item-stat">Equipa un hechizo forjado abajo</span>`);
+          : `<strong>Vacía</strong><span class="rpg-item-stat">Equipa un pergamino forjado abajo</span>`);
       if (spell) {
         const unBtn = document.createElement('button');
         unBtn.type = 'button';
@@ -366,7 +471,7 @@ export class RpgView {
     libCard.className = 'rpg-hud-card';
     const libHead = document.createElement('span');
     libHead.className = 'field-label';
-    libHead.textContent = `Hechizos Forjados (${owned.length}/${RPG_SPELLS.length})`;
+    libHead.textContent = `Pergaminos Forjados (${owned.length}/${RPG_SPELLS.length})`;
     libCard.appendChild(libHead);
 
     if (owned.length === 0) {
@@ -392,11 +497,11 @@ export class RpgView {
         const eff = computeEffectiveSpellStats(spell, stats);
         const eqIdx = (s.equippedSpells || []).indexOf(spell.id);
         const card = document.createElement('div');
-        card.className = `rpg-item-card ${eqIdx !== -1 ? 'is-equipped' : ''}`;
+        card.className = `rpg-item-card ${eqIdx !== -1 ? 'is-equipped' : ''} ${isPixel ? 'px-scroll-card' : ''}`;
+        if (isPixel) card.style.setProperty('--spell-accent', spell.color);
         card.innerHTML =
-          `<div class="rpg-item-head"><span class="rpg-item-slot-tag">${spell.icon} ${spell.name}</span><span class="rpg-biome-badge">${eqIdx !== -1 ? `Ranura ${eqIdx + 1}` : 'En libro'}</span></div>` +
-          `<span class="rpg-item-stat">💥 Daño: <strong>${eff.damage} (${eff.atkPct}% ATK)</strong> · ⏱ CD: <strong>${eff.cooldownSec.toFixed(1)}s</strong></span>` +
-          `<span class="rpg-item-stat">${spell.desc}</span>`;
+          `<div class="rpg-item-head"><span class="rpg-item-slot-tag">${isPixel ? pxSpellSpriteSvg(spell.id, spell.color, 'px-icon-sm') : spell.icon} ${spell.name}</span><span class="rpg-biome-badge">${eqIdx !== -1 ? `Ranura ${eqIdx + 1}` : 'En grimorio'}</span></div>` +
+          `<div class="px-scroll-body"><div class="px-scroll-info"><span class="rpg-item-stat">💥 Daño: <strong>${eff.damage} (${eff.atkPct}% ATK)</strong> · ⏱ CD: <strong>${eff.cooldownSec.toFixed(1)}s</strong></span><span class="rpg-item-stat">${spell.desc}</span></div>${isPixel ? pxSpellAoeDiagramSvg(spell.id, spell.color) : ''}</div>`;
 
         const btnRow = document.createElement('div');
         btnRow.className = 'rpg-spell-assign-row';
@@ -428,6 +533,7 @@ export class RpgView {
     const s = this.save;
     const stats = computeRpgPlayerStats(s);
     const cores = Number(s.manaCores) || 0;
+    const isPixel = this.uiTheme === 'pixel';
 
     root.className = 'rpg-shop-layout';
     root.innerHTML = '';
@@ -437,40 +543,43 @@ export class RpgView {
     intro.innerHTML =
       `<div class="rpg-world-levels-head">` +
       `<span class="field-label">🔮 Forja Arcana · Hechizos Activos</span>` +
-      `<span class="rpg-currency-pill is-mana">💎 ${cores} Cores de Maná</span>` +
+      `<span class="rpg-currency-pill is-mana">${isPixel ? pxManaCoreSvg('px-icon-sm') : '💎'} ${cores} Cores de Maná</span>` +
       `</div>` +
       `<p class="rpg-tip-text">Derrota por primera vez a cada <strong>Sub-Boss (+1 💎)</strong> y <strong>Boss de Bioma (+3 💎)</strong> para obtener Cores de Maná. Equipa hasta <strong>3 hechizos</strong> en Inventario → Hechizos. Su daño escala directamente con tu <strong>ATK total (${stats.atk})</strong> y su cooldown con tus mejoras mágicas.</p>`;
     root.appendChild(intro);
 
-    // Alambique Arcano — Gold to Mana Core Transmutation Panel
+    // Alambique Arcano — Animated Pixel Cauldron + Gold to Mana Core Transmutation
     const allCrafted = areAllRpgSpellsOwned(s);
     const alchCost = getAlchemyCoreCost(s);
     const transmuted = Math.max(0, Math.floor(Number(s.transmutedCores) || 0));
     const canTransmute = !allCrafted && (Number(s.gold) || 0) >= alchCost;
 
     const alchemyCard = document.createElement('div');
-    alchemyCard.className = 'rpg-hud-card rpg-alchemy-card';
+    alchemyCard.className = `rpg-hud-card rpg-alchemy-card ${this._alembicFlash ? 'is-transmuting' : ''}`;
+    this._alembicFlash = false;
     alchemyCard.innerHTML =
       `<div class="rpg-world-levels-head">` +
       `<span class="field-label">⚗️ Alambique Arcano · Alquimia de Oro</span>` +
       `<span class="rpg-biome-badge">Transmutados: ${transmuted} 💎</span>` +
       `</div>` +
       `<div class="rpg-alchemy-row">` +
-      `<p class="rpg-tip-text">Convierte tu <strong>Oro sobrante</strong> en <strong>+1 Core de Maná 💎</strong> al instante. El coste escala progresivamente (×1.38) tras cada transmutación.</p>` +
+      (isPixel ? `<div class="px-alembic-stage">${pxAlembicSvg()}</div>` : '') +
+      `<p class="rpg-tip-text">Convierte tu <strong>Oro sobrante</strong> en <strong>+1 Core de Maná</strong> al instante. El coste escala progresivamente (×1.38) tras cada transmutación.</p>` +
       `</div>`;
 
     const alchBtn = document.createElement('button');
     alchBtn.type = 'button';
     alchBtn.className = `btn btn-sm ${allCrafted ? 'btn-ghost' : canTransmute ? 'btn-crazy' : 'btn-secondary'}`;
     alchBtn.disabled = !canTransmute;
-    alchBtn.textContent = allCrafted
+    alchBtn.innerHTML = allCrafted
       ? '✓ Todos los hechizos forjados'
       : canTransmute
-        ? `⚗️ Transmutar +1 💎 (🪙 ${alchCost})`
-        : `Falta Oro (🪙 ${alchCost} · Tienes ${s.gold})`;
+        ? `⚗️ Transmutar +1 ${isPixel ? pxManaCoreSvg('px-icon-xs') : '💎'} (${isPixel ? pxGoldCoinSvg('px-icon-xs') : '🪙'} ${alchCost})`
+        : `Falta Oro (${alchCost} · Tienes ${s.gold})`;
     alchBtn.addEventListener('click', () => {
       const res = transmuteGoldToManaCore(s);
       if (res.ok) {
+        this._alembicFlash = true;
         soundEngine.playRpgVictory();
         this.renderHub();
       }
@@ -480,7 +589,7 @@ export class RpgView {
 
     const maxBiome = getHighestUnlockedBiomeIndex(s);
 
-    // 5 Grouped Grade Sections (Grado I – Grado V) with Biome Unlock Locks
+    // 5 Grouped Grade Sections (Grado I – Grado V) with Biome Unlock Locks & Mini Pixel AoE Diagrams
     for (const tier of RPG_SPELL_TIERS) {
       const tierSpells = RPG_SPELLS.filter((sp) => sp.grade === tier.grade);
       if (tierSpells.length === 0) continue;
@@ -493,7 +602,7 @@ export class RpgView {
       head.className = 'rpg-world-levels-head';
       head.innerHTML =
         `<span class="field-label"><span class="rpg-spell-tier-badge">Grado ${tier.roman}</span> ${tier.title}</span>` +
-        `<span class="rpg-biome-badge">${tierUnlockedCount > 0 ? tier.subtitle : `🔒 ${tier.subtitle}`}</span>`;
+        `<span class="rpg-biome-badge">${tierUnlockedCount > 0 ? tier.subtitle : `${isPixel ? pxIronLockSvg('px-icon-xs') : '🔒'} ${tier.subtitle}`}</span>`;
       section.appendChild(head);
 
       const grid = document.createElement('div');
@@ -508,36 +617,51 @@ export class RpgView {
         const eff = computeEffectiveSpellStats(spell, stats);
 
         const card = document.createElement('div');
-        card.className = `rpg-item-card rpg-spell-card ${owned ? 'is-equipped' : ''} ${!biomeUnlocked && !owned ? 'is-spell-locked' : ''}`;
+        card.className = `rpg-item-card rpg-spell-card ${owned ? 'is-equipped' : ''} ${!biomeUnlocked && !owned ? 'is-spell-locked' : ''} ${isPixel ? 'px-scroll-card' : ''}`;
         card.style.setProperty('--spell-accent', spell.color);
+
+        const titleIcon =
+          !biomeUnlocked && !owned
+            ? isPixel
+              ? pxIronLockSvg('px-icon-sm')
+              : '🔒 '
+            : isPixel
+              ? pxSpellSpriteSvg(spell.id, spell.color, 'px-icon-sm')
+              : `${spell.icon} `;
+
         card.innerHTML =
           `<div class="rpg-item-head">` +
-          `<span class="rpg-item-slot-tag">${!biomeUnlocked && !owned ? '🔒 ' : ''}${spell.icon} ${spell.name}</span>` +
-          `<span class="rpg-mana-cost">💎 ${spell.coreCost} ${spell.coreCost === 1 ? 'Core' : 'Cores'}</span>` +
+          `<span class="rpg-item-slot-tag">${titleIcon} ${spell.name}</span>` +
+          `<span class="rpg-mana-cost">${isPixel ? pxManaCoreSvg('px-icon-xs') : '💎'} ${spell.coreCost}</span>` +
           `</div>` +
+          `<div class="px-scroll-body">` +
+          `<div class="px-scroll-info">` +
           `<div class="rpg-spell-metrics">` +
-          `<span>💥 Daño: <strong>${eff.damage}</strong> (${eff.atkPct}% ATK)</span>` +
-          `<span>⏱ CD: <strong>${eff.cooldownSec.toFixed(1)}s</strong></span>` +
+          `<span>💥 <strong>${eff.damage}</strong> (${eff.atkPct}% ATK)</span>` +
+          `<span>⏱ <strong>${eff.cooldownSec.toFixed(1)}s</strong></span>` +
           `</div>` +
           `<span class="rpg-spell-cast-tag">${spell.castSummary}</span>` +
-          `<span class="rpg-item-stat">${spell.desc}</span>`;
+          `<span class="rpg-item-stat">${spell.desc}</span>` +
+          `</div>` +
+          (isPixel ? pxSpellAoeDiagramSvg(spell.id, spell.color) : '') +
+          `</div>`;
 
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = `btn btn-sm ${owned ? 'btn-ghost' : biomeUnlocked && canAfford ? 'btn-crazy' : 'btn-secondary'}`;
         if (owned) {
-          btn.textContent = '✓ Forjado · Equipar en Inventario';
+          btn.textContent = '✓ Forjado · Equipar';
           btn.addEventListener('click', () => {
             soundEngine.playClick();
             this.activeInventorySubTab = 'spells';
             this.setHubTab('inventory');
           });
         } else if (!biomeUnlocked) {
-          btn.textContent = `🔒 Requiere Bioma ${reqBiome}: ${reqBiomeDef?.name || ''}`;
+          btn.innerHTML = `${isPixel ? pxIronLockSvg('px-icon-xs') : '🔒'} Requiere Bioma ${reqBiome}: ${reqBiomeDef?.name || ''}`;
           btn.disabled = true;
         } else {
-          btn.textContent = canAfford
-            ? `🔮 Forjar (💎 ${spell.coreCost})`
+          btn.innerHTML = canAfford
+            ? `🔮 Forjar (${isPixel ? pxManaCoreSvg('px-icon-xs') : '💎'} ${spell.coreCost})`
             : `Faltan ${spell.coreCost - cores} 💎`;
           btn.disabled = !canAfford;
           btn.addEventListener('click', () => {
@@ -819,34 +943,59 @@ export class RpgView {
     if (!root) return;
     const s = this.save;
     const maxBiome = getHighestUnlockedBiomeIndex(s);
+    const isPixel = this.uiTheme === 'pixel';
 
     root.className = 'rpg-shop-layout';
     root.innerHTML = '';
 
+    // Animated Pixel Biome Merchant / Blacksmith Banner
+    if (isPixel) {
+      const activeBiome = RPG_BIOME_LIST.find((b) => b.index === maxBiome) || RPG_BIOME_LIST[0];
+      const merchantBanner = document.createElement('div');
+      merchantBanner.className = 'rpg-hud-card px-merchant-banner';
+      merchantBanner.innerHTML =
+        `<div class="px-merchant-portrait">${pxMerchantSvg()}</div>` +
+        `<div class="px-merchant-dialog">` +
+        `<span class="field-label">Mercader · Bioma ${activeBiome.index}: ${activeBiome.name}</span>` +
+        `<p class="px-merchant-quote">${MERCHANT_QUOTES[maxBiome] || MERCHANT_QUOTES[1]}</p>` +
+        `</div>`;
+      root.appendChild(merchantBanner);
+    }
+
     for (const biome of RPG_BIOME_LIST) {
       const unlocked = biome.index <= maxBiome;
+      const pal = getBiomeRarityPalette(biome.index);
       const section = document.createElement('div');
-      section.className = `rpg-hud-card ${!unlocked ? 'is-shop-locked' : ''}`;
+      section.className = `rpg-hud-card ${!unlocked ? 'is-shop-locked' : ''} ${isPixel ? 'px-shop-shelf-section' : ''}`;
 
       const head = document.createElement('div');
       head.className = 'rpg-world-levels-head';
       head.innerHTML =
         `<span class="field-label">${biome.icon} Tienda · Bioma ${biome.index}: ${biome.name}</span>` +
-        `<span class="rpg-biome-badge">${unlocked ? 'Desbloqueada' : `🔒 Supera el Bioma ${biome.index - 1}`}</span>`;
+        `<span class="rpg-biome-badge">${unlocked ? 'Desbloqueada' : `${isPixel ? pxIronLockSvg('px-icon-xs') : '🔒'} Supera el Bioma ${biome.index - 1}`}</span>`;
       section.appendChild(head);
 
       const grid = document.createElement('div');
-      grid.className = 'rpg-items-grid';
+      grid.className = `rpg-items-grid ${isPixel ? 'px-shop-shelf-grid' : ''}`;
       const items = RPG_SHOP_ITEMS.filter((it) => it.biomeIndex === biome.index);
       for (const item of items) {
         const owned = s.ownedItems.includes(item.id);
+        const equipped = s.equipment?.[item.slot] === item.id;
         const canAfford = s.gold >= item.price;
         const slotMeta = RPG_EQUIPMENT_SLOTS.find((sl) => sl.id === item.slot);
         const card = document.createElement('div');
-        card.className = `rpg-item-card ${owned ? 'is-equipped' : ''}`;
+        card.className = `rpg-item-card ${owned ? 'is-equipped' : ''} ${isPixel ? 'px-slot-riveted px-shop-item' : ''}`;
+        if (isPixel) {
+          card.style.setProperty('--px-rarity-border', pal.border);
+          card.style.setProperty('--px-rarity-glow', pal.glow);
+        }
+        const stampHtml = isPixel && owned
+          ? `<span class="px-shop-stamp ${equipped ? 'is-eq' : 'is-sold'}">${equipped ? 'EQUIPADO' : 'AGOTADO'}</span>`
+          : '';
         card.innerHTML =
-          `<div class="rpg-item-head"><span class="rpg-item-slot-tag">${slotMeta?.icon || ''} ${slotMeta?.label || item.slot}</span><span class="rpg-level-reward">🪙 ${item.price}</span></div>` +
-          `<strong>${item.icon} ${item.name}</strong>` +
+          stampHtml +
+          `<div class="rpg-item-head"><span class="rpg-item-slot-tag">${slotMeta?.icon || ''} ${slotMeta?.label || item.slot}</span><span class="rpg-level-reward px-price-tag">${isPixel ? pxGoldCoinSvg('px-icon-xs') : '🪙'} ${item.price}</span></div>` +
+          `<div class="px-card-title-row">${isPixel ? pxItemSpriteSvg(item.slot, item.biomeIndex, 'px-icon-md') : ''}<strong>${isPixel ? item.name : `${item.icon} ${item.name}`}</strong></div>` +
           `<span class="rpg-item-stat">${item.summary}</span>`;
 
         const btn = document.createElement('button');
@@ -859,10 +1008,12 @@ export class RpgView {
             this.setHubTab('inventory');
           });
         } else if (!unlocked) {
-          btn.textContent = `🔒 Bioma ${biome.index}`;
+          btn.innerHTML = `${isPixel ? pxIronLockSvg('px-icon-xs') : '🔒'} Bioma ${biome.index}`;
           btn.disabled = true;
         } else {
-          btn.textContent = canAfford ? `Comprar (🪙 ${item.price})` : `Falta Oro (🪙 ${item.price})`;
+          btn.innerHTML = canAfford
+            ? `Comprar (${isPixel ? pxGoldCoinSvg('px-icon-xs') : '🪙'} ${item.price})`
+            : `Falta Oro (${item.price})`;
           btn.disabled = !canAfford;
           btn.addEventListener('click', () => {
             const res = buyRpgShopItem(s, item.id);

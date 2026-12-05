@@ -10,6 +10,9 @@
   <title>Crazy Chess</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Silkscreen:wght@400;700&display=swap" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -965,7 +968,7 @@
     <!-- ================================================================
          VIEW 7A: HUB PRINCIPAL MODO RPG CHESS (World / Inventario / Upgrades / Shop)
          ================================================================ -->
-    <section id="view-rpg-hub" class="view" aria-label="Hub de Modo RPG Chess">
+    <section id="view-rpg-hub" class="view rpg-mode" aria-label="Hub de Modo RPG Chess">
       <div class="rpg-shell rpg-hub-shell">
         <div class="rpg-header">
           <div>
@@ -977,6 +980,7 @@
             <span class="rpg-currency-pill is-coins" title="Skill Coins acumuladas">✨ <strong id="rpg-hub-coins">0</strong></span>
             <span class="rpg-currency-pill is-mana" title="Cores de Maná acumulados">💎 <strong id="rpg-hub-mana">0</strong></span>
             <span id="rpg-hub-progress" class="rpg-currency-pill is-progress">0/30 niveles</span>
+            <button id="btn-rpg-ui-theme" class="btn btn-ghost btn-sm" type="button" title="Cambiar entre estilo Pixel RPG y UI Moderna">👾 UI: Pixel RPG</button>
             <button id="btn-rpg-reset-save" class="btn btn-ghost btn-sm" type="button" title="Reiniciar progreso RPG">🗑 Reiniciar</button>
             <button id="btn-rpg-hub-menu" class="btn btn-secondary" type="button">← Menú</button>
           </div>
