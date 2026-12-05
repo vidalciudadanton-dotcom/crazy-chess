@@ -82,6 +82,8 @@ export class RpgEngine {
     this.boss = null;
     this.frozenTiles = new Map(); // "r,c" -> { r, c, ttl }
     this.iceBlocks = []; // { uid, r, c, hp, maxHp, ttl }
+    this.pendingDetonations = []; // { uid, r, c, timer, duration } from Peón Detonador
+    this.hazardState = null; // Biome 4/5/6 periodic board hazards
     this.effects = [];
 
     if (options.levelNumber) {
@@ -137,6 +139,8 @@ export class RpgEngine {
     this.effects = [];
     this.frozenTiles = new Map();
     this.iceBlocks = [];
+    this.pendingDetonations = [];
+    this.hazardState = this._createInitialHazardState(this.biomeId);
     this.boss = null;
 
     const effScaling = scaling || { bossesCleared: 0, hpMultiplier: 1, cadenceMultiplier: 1 };
@@ -224,6 +228,7 @@ export class RpgEngine {
         travelDuration: def.travelSec,
         hitPlayerThisMove: false,
         knockbackImmune: Boolean(def.knockbackImmune),
+        onDeathExplode: Boolean(def.onDeathExplode),
         pattern: def.pattern,
         telegraphStyle: def.telegraphStyle,
         griffinStepIndex: 0,
@@ -464,6 +469,10 @@ export class RpgEngine {
         duration: 0.6,
       });
       this.onEvent({ type: 'iceBreak', r: toR, c: toC });
+      // Check Volcano active magma tile damage on player arrival
+      if (this._isMagmaActiveAt(p.r, p.c)) {
+        this._damagePlayerFromHazard(p.r, p.c, '🌋 Magma');
+      }
       return;
     }
 
@@ -486,10 +495,12 @@ export class RpgEngine {
         return;
       }
       if (hitKind === 'body') {
-        // Exposed Boss cell: deal ATK directly (no knockback/stagger), player lands cleanly for combos
+        // Exposed Boss cell: deal ATK × cumulative combo multiplier (+25% per consecutive hit in chain)
         p.comboHitsInChain++;
         this._tryApplyComboFinishRefund(toR, toC);
-        this.boss.hp = Math.max(0, this.boss.hp - p.atk);
+        const comboMult = 1 + (p.comboHitsInChain - 1) * 0.25;
+        const bossDmg = Math.max(1, Math.round(p.atk * comboMult));
+        this.boss.hp = Math.max(0, this.boss.hp - bossDmg);
         this.boss.hitFlashTimer = 0.2;
         p.r = toR;
         p.c = toC;
@@ -497,11 +508,11 @@ export class RpgEngine {
         this._addEffect('floating_text', {
           r: toR,
           c: toC,
-          text: `-${p.atk}`,
-          color: '#fde047',
-          duration: 0.65,
+          text: p.comboHitsInChain > 1 ? `-${bossDmg} (×${comboMult.toFixed(2)})` : `-${bossDmg}`,
+          color: p.comboHitsInChain > 1 ? '#fbbf24' : '#fde047',
+          duration: 0.7,
         });
-        this.onEvent({ type: 'bossHit', boss: this.boss, dmg: p.atk, r: toR, c: toC });
+        this.onEvent({ type: 'bossHit', boss: this.boss, dmg: bossDmg, r: toR, c: toC });
 
         if (this.boss.hp <= 0) {
           this.kills++;
@@ -510,6 +521,7 @@ export class RpgEngine {
           this.boss = null;
           this.onEvent({ type: 'enemyKilled', r: toR, c: toC });
           if (this.enemies.length === 0) {
+            this.pendingDetonations = [];
             this.status = 'victory';
             this.onEvent({ type: 'victory', elapsedSec: this.elapsedSec, kills: this.kills });
           }
@@ -547,6 +559,10 @@ export class RpgEngine {
           });
         }
       }
+      // Check Volcano active magma tile damage on player arrival
+      if (this._isMagmaActiveAt(p.r, p.c)) {
+        this._damagePlayerFromHazard(p.r, p.c, '🌋 Magma');
+      }
       return;
     }
 
@@ -579,8 +595,17 @@ export class RpgEngine {
       this.onEvent({ type: 'enemyKilled', enemy: targetEnemy, r: toR, c: toC });
 
       if (this.enemies.length === 0 && !this.boss) {
+        this.pendingDetonations = [];
         this.status = 'victory';
         this.onEvent({ type: 'victory', elapsedSec: this.elapsedSec, kills: this.kills });
+        return;
+      }
+      if (targetEnemy.onDeathExplode) {
+        this._spawnDetonatorBomb(toR, toC);
+      }
+      // Check Volcano active magma tile damage on player arrival
+      if (this._isMagmaActiveAt(p.r, p.c)) {
+        this._damagePlayerFromHazard(p.r, p.c, '🌋 Magma');
       }
       return;
     }
@@ -923,6 +948,9 @@ export class RpgEngine {
         this.enemies = this.enemies.filter((x) => x.uid !== e.uid);
         this.kills++;
         this._addEffect('kill_burst', { r: e.r, c: e.c, duration: 0.42 });
+        if (e.onDeathExplode) {
+          this._spawnDetonatorBomb(e.r, e.c);
+        }
         this.onEvent({ type: 'enemyKilled', enemy: e, r: e.r, c: e.c });
       } else {
         // Spell secondary effects on surviving enemies
@@ -1032,6 +1060,7 @@ export class RpgEngine {
     });
 
     if (this.enemies.length === 0 && !this.boss) {
+      this.pendingDetonations = [];
       this.status = 'victory';
       this.onEvent({ type: 'victory', elapsedSec: this.elapsedSec, kills: this.kills });
     }
@@ -1169,11 +1198,9 @@ export class RpgEngine {
           }
         }
       } else if (e.state === 'moving') {
-        // Continuous path hitbox for linear sliding enemies (Torre Ariete, Alfil Francotirador)
-        if (
-          !e.hitPlayerThisMove &&
-          (e.pattern === 'rook_line' || e.pattern === 'bishop_diag')
-        ) {
+        // Continuous path hitbox for all linear sliding moves (Rook, Bishop, Dragon Bishop, Chancellor slide, Queen, Emperor slide, Wraith 2-sq dash)
+        const isLinearSlide = e.pathSquares && e.pathSquares.length > 1;
+        if (!e.hitPlayerThisMove && isLinearSlide) {
           const prog = Math.max(0, Math.min(1, 1 - e.stateTimer / Math.max(0.01, e.travelDuration || e.travelSec)));
           const eased = 1 - (1 - prog) ** 3;
           const curR = e.fromR + (e.toR - e.fromR) * eased;
@@ -1217,11 +1244,288 @@ export class RpgEngine {
       if (this.iceBlocks[i].ttl <= 0) this.iceBlocks.splice(i, 1);
     }
 
+    // 5B. Update Peón Detonador bombs (0.65s countdown -> 3x3 blast)
+    this._updateDetonatorBombs(dt);
+    if (this.status !== 'playing') return;
+
+    // 5C. Update Biome 4/5/6 Periodic Environmental Hazards
+    this._updateBiomeHazards(dt);
+    if (this.status !== 'playing') return;
+
     // 6. Tick ephemeral visual effects
     for (let i = this.effects.length - 1; i >= 0; i--) {
       this.effects[i].elapsed += dt;
       if (this.effects[i].elapsed >= this.effects[i].duration) {
         this.effects.splice(i, 1);
+      }
+    }
+  }
+
+  /* ========================================================================
+     Peón Detonador Bombs & Biome 4 / 5 / 6 Periodic Environmental Hazards
+     ======================================================================== */
+
+  _spawnDetonatorBomb(r, c) {
+    if (this.status !== 'playing') return;
+    this.pendingDetonations.push({
+      uid: `det_${this._uidSeq++}`,
+      r,
+      c,
+      timer: 0.65,
+      duration: 0.65,
+    });
+  }
+
+  _updateDetonatorBombs(dt) {
+    if (!this.pendingDetonations || this.pendingDetonations.length === 0) return;
+    for (let i = this.pendingDetonations.length - 1; i >= 0; i--) {
+      const bomb = this.pendingDetonations[i];
+      bomb.timer -= dt;
+      if (bomb.timer > 0) continue;
+
+      this.pendingDetonations.splice(i, 1);
+      const blastCells = [];
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          const nr = bomb.r + dr;
+          const nc = bomb.c + dc;
+          if (inBounds(nr, nc)) {
+            blastCells.push({ r: nr, c: nc });
+            this._addEffect('spell_cell_fx', { r: nr, c: nc, color: '#f97316', duration: 0.38 });
+          }
+        }
+      }
+      this._addEffect('kill_burst', { r: bomb.r, c: bomb.c, duration: 0.45 });
+      const blastKeys = new Set(blastCells.map((sq) => `${sq.r},${sq.c}`));
+
+      // Damage nearby standard enemies (2 DMG)
+      const hitEnemies = this.enemies.filter((e) => blastKeys.has(`${e.r},${e.c}`));
+      for (let k = 0; k < hitEnemies.length; k++) {
+        const e = hitEnemies[k];
+        e.hp -= 2;
+        e.hitFlashTimer = 0.22;
+        this._addEffect('floating_text', { r: e.r, c: e.c, text: '-2 💥', color: '#fb923c', duration: 0.65 });
+        if (e.hp <= 0) {
+          this.enemies = this.enemies.filter((x) => x.uid !== e.uid);
+          this.kills++;
+          this._addEffect('kill_burst', { r: e.r, c: e.c, duration: 0.4 });
+          if (e.onDeathExplode) {
+            this._spawnDetonatorBomb(e.r, e.c);
+          }
+          this.onEvent({ type: 'enemyKilled', enemy: e, r: e.r, c: e.c });
+        }
+      }
+
+      // Check victory before damaging player if all enemies died
+      if (this.enemies.length === 0 && !this.boss) {
+        this.pendingDetonations = [];
+        this.status = 'victory';
+        this.onEvent({ type: 'victory', elapsedSec: this.elapsedSec, kills: this.kills });
+        return;
+      }
+
+      // Damage player if inside 3x3 blast
+      const p = this.player;
+      if (p && !p.moveAnim && blastKeys.has(`${p.r},${p.c}`)) {
+        this._damagePlayerFromHazard(p.r, p.c, '💥 Detonación');
+        if (this.status !== 'playing') return;
+      }
+    }
+  }
+
+  _createInitialHazardState(biomeId) {
+    if (biomeId === 'volcano') {
+      return { type: 'volcano', phase: 'idle', timer: 3.4, squares: [] };
+    }
+    if (biomeId === 'abyss') {
+      return { type: 'abyss', phase: 'idle', timer: 4.5, dir: 1 };
+    }
+    if (biomeId === 'clockwork') {
+      return {
+        type: 'clockwork',
+        phase: 'idle',
+        timer: 4.2,
+        cells: [
+          { r: 3, c: 3 },
+          { r: 3, c: 4 },
+          { r: 4, c: 4 },
+          { r: 4, c: 3 },
+        ],
+      };
+    }
+    return null;
+  }
+
+  _isMagmaActiveAt(r, c) {
+    const hz = this.hazardState;
+    if (!hz || hz.type !== 'volcano' || hz.phase !== 'active') return false;
+    return hz.squares.some((sq) => sq.r === r && sq.c === c);
+  }
+
+  _damagePlayerFromHazard(hitR, hitC, label = '-1 HP') {
+    const p = this.player;
+    if (!p || p.invulnTimer > 0) return false;
+    p.hp = Math.max(0, p.hp - 1);
+    p.invulnTimer = p.hurtInvulnSec;
+    this._addEffect('hit_spark', { r: hitR, c: hitC, duration: 0.35 });
+    this._addEffect('floating_text', { r: hitR, c: hitC, text: `${label} -1`, color: '#f87171', duration: 0.78 });
+    this.onEvent({ type: 'playerHurt', r: hitR, c: hitC, hpLeft: p.hp });
+    if (p.hp <= 0) {
+      this.pendingDetonations = [];
+      this.status = 'defeat';
+      this.onEvent({ type: 'defeat', killer: null });
+    }
+    return true;
+  }
+
+  _updateBiomeHazards(dt) {
+    const hz = this.hazardState;
+    if (!hz) return;
+    hz.timer -= dt;
+
+    if (hz.type === 'volcano') {
+      if (hz.phase === 'idle' && hz.timer <= 0) {
+        // Pick 2 to 4 random squares to warn before erupting
+        const count = 2 + Math.floor(Math.random() * 3);
+        const picked = [];
+        const used = new Set();
+        let guard = 0;
+        while (picked.length < count && guard < 40) {
+          guard++;
+          const r = Math.floor(Math.random() * 8);
+          const c = Math.floor(Math.random() * 8);
+          const key = `${r},${c}`;
+          if (used.has(key)) continue;
+          used.add(key);
+          picked.push({ r, c });
+        }
+        hz.squares = picked;
+        hz.phase = 'warn';
+        hz.timer = 1.3;
+      } else if (hz.phase === 'warn' && hz.timer <= 0) {
+        hz.phase = 'active';
+        hz.timer = 3.0;
+        const p = this.player;
+        if (p && !p.moveAnim && this._isMagmaActiveAt(p.r, p.c)) {
+          this._damagePlayerFromHazard(p.r, p.c, '🌋 Magma');
+        }
+      } else if (hz.phase === 'active' && hz.timer <= 0) {
+        hz.phase = 'idle';
+        hz.squares = [];
+        hz.timer = 4.2;
+      }
+    } else if (hz.type === 'abyss') {
+      if (hz.phase === 'idle' && hz.timer <= 0) {
+        hz.phase = 'warn';
+        hz.timer = 1.4;
+      } else if (hz.phase === 'warn' && hz.timer <= 0) {
+        this._applyAbyssCurrent(hz.dir);
+        hz.dir = -hz.dir; // Alternate right / left
+        hz.phase = 'idle';
+        hz.timer = 5.4;
+      }
+    } else if (hz.type === 'clockwork') {
+      if (hz.phase === 'idle' && hz.timer <= 0) {
+        hz.phase = 'warn';
+        hz.timer = 1.3;
+      } else if (hz.phase === 'warn' && hz.timer <= 0) {
+        this._applyClockworkRotation();
+        hz.phase = 'idle';
+        hz.timer = 5.0;
+      }
+    }
+  }
+
+  _applyAbyssCurrent(dir) {
+    // Shift all standard units (player + standard enemies, never Bosses) 1 square laterally without overlap or OOB
+    const p = this.player;
+    const colOrder = dir > 0 ? [6, 5, 4, 3, 2, 1, 0] : [1, 2, 3, 4, 5, 6, 7];
+
+    const isBlockedForShift = (r, c, ignoreEnemyUid = null, ignorePlayer = false) => {
+      if (!inBounds(r, c)) return true;
+      if (this.iceBlocks.some((b) => b.r === r && b.c === c)) return true;
+      if (this.boss && this.boss.hp > 0 && this._getBossCellKindAt(r, c) === 'shield') return true;
+      if (!ignorePlayer && p && !p.moveAnim && p.r === r && p.c === c) return true;
+      if (this._getEnemyAt(r, c, ignoreEnemyUid)) return true;
+      return false;
+    };
+
+    for (let r = 0; r < 8; r++) {
+      for (let ci = 0; ci < colOrder.length; ci++) {
+        const c = colOrder[ci];
+        const nc = c + dir;
+        if (!inBounds(r, nc)) continue;
+
+        if (p && !p.moveAnim && p.r === r && p.c === c) {
+          if (!isBlockedForShift(r, nc, null, true)) {
+            p.c = nc;
+            this._addEffect('floating_text', { r, c: nc, text: dir > 0 ? '🌊→' : '←🌊', color: '#2dd4bf', duration: 0.55 });
+          }
+          continue;
+        }
+
+        const e = this._getEnemyAt(r, c);
+        if (e && e.state !== 'moving' && !e.kbAnim) {
+          if (!isBlockedForShift(r, nc, e.uid, false)) {
+            e.kbAnim = { fromR: r, fromC: c, toR: r, toC: nc, elapsed: 0, duration: 0.18 };
+            e.c = nc;
+            if (e.state === 'telegraph') {
+              e.state = 'idle';
+              e.stateTimer = Math.max(0.45, e.stateTimer);
+              e.pathSquares = [];
+            }
+          }
+        }
+      }
+    }
+  }
+
+  _applyClockworkRotation() {
+    // Atomic 90° clockwise rotation of central 2x2: (3,3)->(3,4)->(4,4)->(4,3)->(3,3)
+    const mapNext = (r, c) => {
+      if (r === 3 && c === 3) return { r: 3, c: 4 };
+      if (r === 3 && c === 4) return { r: 4, c: 4 };
+      if (r === 4 && c === 4) return { r: 4, c: 3 };
+      if (r === 4 && c === 3) return { r: 3, c: 3 };
+      return null;
+    };
+
+    const p = this.player;
+    const pTarget = p && !p.moveAnim ? mapNext(p.r, p.c) : null;
+    const movingEnemies = [];
+
+    for (let i = 0; i < this.enemies.length; i++) {
+      const e = this.enemies[i];
+      if (e.state === 'moving') continue;
+      const dest = mapNext(e.r, e.c);
+      if (dest) movingEnemies.push({ e, fromR: e.r, fromC: e.c, toR: dest.r, toC: dest.c });
+    }
+
+    // Abort if any rotated unit would land on an ice block or Boss shield column
+    const checkSafe = (r, c) =>
+      !this.iceBlocks.some((b) => b.r === r && b.c === c) &&
+      !(this.boss && this.boss.hp > 0 && this._getBossCellKindAt(r, c) === 'shield');
+
+    if (pTarget && !checkSafe(pTarget.r, pTarget.c)) return;
+    for (let i = 0; i < movingEnemies.length; i++) {
+      if (!checkSafe(movingEnemies[i].toR, movingEnemies[i].toC)) return;
+    }
+
+    // Apply bijective rotation atomically (zero possibility of overlap)
+    if (pTarget) {
+      p.r = pTarget.r;
+      p.c = pTarget.c;
+      this._addEffect('floating_text', { r: p.r, c: p.c, text: '⚙️↻', color: '#facc15', duration: 0.55 });
+    }
+    for (let i = 0; i < movingEnemies.length; i++) {
+      const m = movingEnemies[i];
+      m.e.kbAnim = { fromR: m.fromR, fromC: m.fromC, toR: m.toR, toC: m.toC, elapsed: 0, duration: 0.2 };
+      m.e.r = m.toR;
+      m.e.c = m.toC;
+      if (m.e.state === 'telegraph') {
+        m.e.state = 'idle';
+        m.e.stateTimer = Math.max(0.45, m.e.stateTimer);
+        m.e.pathSquares = [];
       }
     }
   }
@@ -1325,6 +1629,108 @@ export class RpgEngine {
           nc += dc;
         }
       }
+    } else if (enemy.pattern === 'dragon_bishop') {
+      // Diagonal Bishop slides + 1-square orthogonal cross step to adjust angle
+      for (const [dr, dc] of DIAG_DIRS) {
+        const ray = [];
+        let nr = enemy.r + dr;
+        let nc = enemy.c + dc;
+        while (inBounds(nr, nc)) {
+          if (this._isSquareOccupiedByOtherEnemy(nr, nc, enemy.uid)) break;
+          ray.push({ r: nr, c: nc });
+          if (!this._isSquareReservedByOtherEnemy(nr, nc, enemy.uid)) {
+            addIfFree(nr, nc, ray.slice());
+          }
+          if (nr === pr && nc === pc) break;
+          nr += dr;
+          nc += dc;
+        }
+      }
+      for (const [dr, dc] of ORTHO_DIRS) {
+        const nr = enemy.r + dr;
+        const nc = enemy.c + dc;
+        addIfFree(nr, nc, [{ r: nr, c: nc }]);
+      }
+    } else if (enemy.pattern === 'chancellor_alt') {
+      // Alternates Rook straight charge (0) and Knight L-jump (1)
+      if (enemy.griffinStepIndex === 0) {
+        for (const [dr, dc] of ORTHO_DIRS) {
+          const ray = [];
+          let nr = enemy.r + dr;
+          let nc = enemy.c + dc;
+          while (inBounds(nr, nc)) {
+            if (this._isSquareOccupiedByOtherEnemy(nr, nc, enemy.uid)) break;
+            ray.push({ r: nr, c: nc });
+            if (!this._isSquareReservedByOtherEnemy(nr, nc, enemy.uid)) {
+              addIfFree(nr, nc, ray.slice());
+            }
+            if (nr === pr && nc === pc) break;
+            nr += dr;
+            nc += dc;
+          }
+        }
+      } else {
+        for (const [dr, dc] of KNIGHT_DELTAS) {
+          const nr = enemy.r + dr;
+          const nc = enemy.c + dc;
+          addIfFree(nr, nc, [{ r: nr, c: nc }]);
+        }
+      }
+    } else if (enemy.pattern === 'queen_line') {
+      // Straight line in all 8 directions without jumping
+      for (const [dr, dc] of KING_DELTAS) {
+        const ray = [];
+        let nr = enemy.r + dr;
+        let nc = enemy.c + dc;
+        while (inBounds(nr, nc)) {
+          if (this._isSquareOccupiedByOtherEnemy(nr, nc, enemy.uid)) break;
+          ray.push({ r: nr, c: nc });
+          if (!this._isSquareReservedByOtherEnemy(nr, nc, enemy.uid)) {
+            addIfFree(nr, nc, ray.slice());
+          }
+          if (nr === pr && nc === pc) break;
+          nr += dr;
+          nc += dc;
+        }
+      }
+    } else if (enemy.pattern === 'emperor_combo') {
+      // Queen straight lines + Camel long jump (3x1)
+      for (const [dr, dc] of KING_DELTAS) {
+        const ray = [];
+        let nr = enemy.r + dr;
+        let nc = enemy.c + dc;
+        while (inBounds(nr, nc)) {
+          if (this._isSquareOccupiedByOtherEnemy(nr, nc, enemy.uid)) break;
+          ray.push({ r: nr, c: nc });
+          if (!this._isSquareReservedByOtherEnemy(nr, nc, enemy.uid)) {
+            addIfFree(nr, nc, ray.slice());
+          }
+          if (nr === pr && nc === pc) break;
+          nr += dr;
+          nc += dc;
+        }
+      }
+      for (const [dr, dc] of CAMEL_DELTAS) {
+        const nr = enemy.r + dr;
+        const nc = enemy.c + dc;
+        addIfFree(nr, nc, [{ r: nr, c: nc }]);
+      }
+    } else if (enemy.pattern === 'wraith_step') {
+      // 1-square step in 8 dirs OR 2-square straight orthogonal dash
+      for (const [dr, dc] of KING_DELTAS) {
+        const nr = enemy.r + dr;
+        const nc = enemy.c + dc;
+        addIfFree(nr, nc, [{ r: nr, c: nc }]);
+      }
+      for (const [dr, dc] of ORTHO_DIRS) {
+        const m1r = enemy.r + dr;
+        const m1c = enemy.c + dc;
+        const m2r = enemy.r + dr * 2;
+        const m2c = enemy.c + dc * 2;
+        if (inBounds(m2r, m2c) && !this._isSquareOccupiedByOtherEnemy(m1r, m1c, enemy.uid)) {
+          addIfFree(m2r, m2c, [{ r: m1r, c: m1c }, { r: m2r, c: m2c }]);
+        }
+      }
     }
 
     if (candidates.length === 0) return null;
@@ -1371,8 +1777,8 @@ export class RpgEngine {
     const fromR = enemy.fromR;
     const fromC = enemy.fromC;
 
-    // Advance Grifo Errante alternating pattern (2x1 <-> 3x1)
-    if (enemy.pattern === 'griffin_alt') {
+    // Advance alternating patterns (Grifo Errante & Canciller Devastador)
+    if (enemy.pattern === 'griffin_alt' || enemy.pattern === 'chancellor_alt') {
       enemy.griffinStepIndex = 1 - enemy.griffinStepIndex;
     }
 

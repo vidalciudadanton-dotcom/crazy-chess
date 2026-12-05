@@ -104,6 +104,87 @@ export const RPG_ENEMIES = {
     telegraphStyle: 'griffin',
     summary: '3 HP · Alterna salto de Caballo (2×1) y Camello (3×1) · cada 1.9 s',
   },
+  // 6 New Standard Enemies (Levels 31–60)
+  dragon_bishop: {
+    id: 'dragon_bishop',
+    name: 'Alfil Dragón',
+    pieceType: 'B',
+    hp: 3,
+    atk: 1,
+    cadenceSec: 2.1,
+    telegraphSec: 0.65,
+    travelSec: 0.2,
+    pattern: 'dragon_bishop',
+    telegraphStyle: 'dragon_bishop',
+    summary: '3 HP · Diagonal de Alfil + paso ortogonal de 1 casilla · cada 2.1 s',
+  },
+  devastator_chancellor: {
+    id: 'devastator_chancellor',
+    name: 'Canciller Devastador',
+    pieceType: 'R',
+    hp: 4,
+    atk: 1,
+    cadenceSec: 2.4,
+    telegraphSec: 0.68,
+    travelSec: 0.2,
+    pattern: 'chancellor_alt',
+    telegraphStyle: 'chancellor',
+    summary: '4 HP · Alterna carga recta de Torre y salto en L (2×1) · cada 2.4 s',
+  },
+  hunter_queen: {
+    id: 'hunter_queen',
+    name: 'Dama Cazadora',
+    pieceType: 'Q',
+    hp: 3,
+    atk: 1,
+    cadenceSec: 2.0,
+    telegraphSec: 0.7,
+    travelSec: 0.2,
+    pattern: 'queen_line',
+    telegraphStyle: 'hunter_queen',
+    summary: '3 HP · Línea recta en 8 direcciones sin saltar · mira fina (0.70 s) · cada 2.0 s',
+  },
+  sentinel_emperor: {
+    id: 'sentinel_emperor',
+    name: 'Emperador Centinela',
+    pieceType: 'K',
+    hp: 5,
+    atk: 1,
+    cadenceSec: 2.2,
+    telegraphSec: 0.68,
+    travelSec: 0.2,
+    knockbackImmune: true,
+    pattern: 'emperor_combo',
+    telegraphStyle: 'emperor',
+    summary: '5 HP · Dama + salto Camello (3×1) · Inmune al Knockback · cada 2.2 s',
+  },
+  detonator_pawn: {
+    id: 'detonator_pawn',
+    name: 'Peón Detonador',
+    pieceType: 'P',
+    hp: 1,
+    atk: 1,
+    cadenceSec: 2.3,
+    telegraphSec: 0.62,
+    travelSec: 0.2,
+    onDeathExplode: true,
+    pattern: 'pawn_step',
+    telegraphStyle: 'detonator',
+    summary: '1 HP · Avanza 1 casilla · Al morir detona 3×3 tras 0.65 s · cada 2.3 s',
+  },
+  royal_wraith: {
+    id: 'royal_wraith',
+    name: 'Espectro Real',
+    pieceType: 'JG',
+    hp: 4,
+    atk: 1,
+    cadenceSec: 1.7,
+    telegraphSec: 0.6,
+    travelSec: 0.2,
+    pattern: 'wraith_step',
+    telegraphStyle: 'wraith',
+    summary: '4 HP · Paso 1 en 8 dirs o impulso recto de 2 casillas · cada 1.7 s',
+  },
 };
 
 export const RPG_ENEMY_LIST = Object.values(RPG_ENEMIES);
@@ -157,6 +238,48 @@ export const RPG_BIOMES = {
     warnColor: '#38bdf8',
     warnBg: 'rgba(56, 189, 248, 0.34)',
     accentColor: '#7dd3fc',
+  },
+  volcano: {
+    id: 'volcano',
+    index: 4,
+    name: 'Volcán y Forja',
+    subtitle: 'Obsidiana y Magma',
+    icon: '🌋',
+    levels: [31, 40],
+    unlockLevel: 31,
+    subBossId: 'magma_anvil',
+    bossId: 'obsidian_colossus',
+    warnColor: '#f97316',
+    warnBg: 'rgba(249, 115, 22, 0.36)',
+    accentColor: '#fb923c',
+  },
+  abyss: {
+    id: 'abyss',
+    index: 5,
+    name: 'Abismo Sumergido',
+    subtitle: 'Fosa Bioluminiscente',
+    icon: '🌊',
+    levels: [41, 50],
+    unlockLevel: 41,
+    subBossId: 'coral_leviathan',
+    bossId: 'abyssal_kraken',
+    warnColor: '#2dd4bf',
+    warnBg: 'rgba(45, 212, 191, 0.34)',
+    accentColor: '#2dd4bf',
+  },
+  clockwork: {
+    id: 'clockwork',
+    index: 6,
+    name: 'Ciudadela Mecánica',
+    subtitle: 'Engranajes de Relojería',
+    icon: '⚙️',
+    levels: [51, 60],
+    unlockLevel: 51,
+    subBossId: 'brass_pendulum',
+    bossId: 'grand_chronometer',
+    warnColor: '#eab308',
+    warnBg: 'rgba(234, 179, 8, 0.34)',
+    accentColor: '#facc15',
   },
 };
 
@@ -392,6 +515,163 @@ export const RPG_BOSSES = {
       },
     ],
     summary: 'Nvl 30 · Boss Nieve · 4×3 · 800 HP · Muro de hielo 2×8 + Salto con onda',
+  },
+  // Biomes 4-6 Bosses (Levels 35, 40, 45, 50, 55, 60 — playable now, expanded with bespoke kits & SVGs in next phase)
+  magma_anvil: {
+    id: 'magma_anvil',
+    level: 35,
+    tier: 'Sub-Boss',
+    biomeId: 'volcano',
+    name: 'El Yunque de Magma',
+    weaponName: 'Martillo Volcánico',
+    hp: 950,
+    atk: 1,
+    width: 3,
+    height: 3,
+    cells: [
+      [0, 0], [0, 1], [0, 2],
+      [1, 1],
+      [2, 1],
+    ],
+    shieldCells: [],
+    startPos: { r: 1, c: 2 },
+    roamMode: 'horizontal',
+    roamSpeed: 1.35,
+    roamDurationSec: 2.4,
+    visualTheme: 'siege_wall',
+    attacks: [
+      { id: 'corridor_4x5', name: 'Golpe de Forja', pattern: 'corridor_4x5', telegraphSec: 1.15, executeSec: 0.42 },
+    ],
+    summary: 'Nvl 35 · Sub-Boss Volcán · Forma T · 950 HP',
+  },
+  obsidian_colossus: {
+    id: 'obsidian_colossus',
+    level: 40,
+    tier: 'Boss',
+    biomeId: 'volcano',
+    name: 'Coloso de Obsidiana',
+    weaponName: 'Brazos de Lava',
+    hp: 1350,
+    atk: 1,
+    width: 4,
+    height: 3,
+    cells: makeRectCells(4, 3),
+    shieldCells: [],
+    startPos: { r: 1, c: 2 },
+    roamMode: 'orbit',
+    roamSpeed: 1.25,
+    roamDurationSec: 2.3,
+    visualTheme: 'checkered_goliath',
+    attacks: [
+      { id: 'trident_diag_2x6', name: 'Grieta Volcánica', pattern: 'trident_diag_2x6', telegraphSec: 1.15, executeSec: 0.42 },
+      { id: 'avalanche_leap_4x3', name: 'Salto de Magma', pattern: 'avalanche_leap_4x3', telegraphSec: 1.25, executeSec: 0.44 },
+    ],
+    summary: 'Nvl 40 · Boss Volcán · 4×3 · 1350 HP',
+  },
+  coral_leviathan: {
+    id: 'coral_leviathan',
+    level: 45,
+    tier: 'Sub-Boss',
+    biomeId: 'abyss',
+    name: 'Leviatán de Coral',
+    weaponName: 'Pinzas Abisales',
+    hp: 1650,
+    atk: 1,
+    width: 3,
+    height: 3,
+    cells: [
+      [0, 0], [1, 0], [2, 0],
+      [2, 1], [2, 2],
+    ],
+    shieldCells: [],
+    startPos: { r: 1, c: 2 },
+    roamMode: 'columns',
+    roamSpeed: 1.55,
+    roamDurationSec: 2.2,
+    visualTheme: 'dune_stalker',
+    attacks: [
+      { id: 'khopesh_l_4x2', name: 'Azote Abisal', pattern: 'khopesh_l_4x2', telegraphSec: 1.1, executeSec: 0.4 },
+    ],
+    summary: 'Nvl 45 · Sub-Boss Abismo · Forma L · 1650 HP',
+  },
+  abyssal_kraken: {
+    id: 'abyssal_kraken',
+    level: 50,
+    tier: 'Boss',
+    biomeId: 'abyss',
+    name: 'Kraken de la Fosa',
+    weaponName: 'Tentáculos Bioluminiscentes',
+    hp: 2100,
+    atk: 1,
+    width: 3,
+    height: 3,
+    cells: [
+      [0, 0], [0, 1], [0, 2],
+      [1, 0],         [1, 2],
+      [2, 0], [2, 1], [2, 2],
+    ],
+    shieldCells: [],
+    startPos: { r: 1, c: 2 },
+    roamMode: 'orbit',
+    roamSpeed: 1.25,
+    roamDurationSec: 2.3,
+    visualTheme: 'frost_spire',
+    attacks: [
+      { id: 'frost_radial_burst', name: 'Vórtice de Tinta', pattern: 'frost_radial_burst', telegraphSec: 1.2, executeSec: 0.42 },
+      { id: 'solar_bottom_waves', name: 'Marea Abisal', pattern: 'solar_bottom_waves', telegraphSec: 1.25, executeSec: 0.44 },
+    ],
+    summary: 'Nvl 50 · Boss Abismo · Aro 3×3 hueco · 2100 HP',
+  },
+  brass_pendulum: {
+    id: 'brass_pendulum',
+    level: 55,
+    tier: 'Sub-Boss',
+    biomeId: 'clockwork',
+    name: 'Guardián de Engranajes',
+    weaponName: 'Sierra de Latón',
+    hp: 2500,
+    atk: 1,
+    width: 3,
+    height: 3,
+    cells: [
+      [0, 1],
+      [1, 0], [1, 1], [1, 2],
+      [2, 1],
+    ],
+    shieldCells: [],
+    startPos: { r: 2, c: 2 },
+    roamMode: 'teleport',
+    roamSpeed: 0,
+    roamDurationSec: 2.3,
+    visualTheme: 'solar_pendulum',
+    attacks: [
+      { id: 'solar_bottom_waves', name: 'Corte de Sierra', pattern: 'solar_bottom_waves', telegraphSec: 1.2, executeSec: 0.42 },
+    ],
+    summary: 'Nvl 55 · Sub-Boss Relojería · Cruz + · 2500 HP',
+  },
+  grand_chronometer: {
+    id: 'grand_chronometer',
+    level: 60,
+    tier: 'Boss',
+    biomeId: 'clockwork',
+    name: 'El Gran Cronómetro',
+    weaponName: 'Manecillas Soberanas',
+    hp: 3200,
+    atk: 1,
+    width: 4,
+    height: 4,
+    cells: makeRectCells(4, 4),
+    shieldCells: [],
+    startPos: { r: 0, c: 2 },
+    roamMode: 'horizontal',
+    roamSpeed: 1.3,
+    roamDurationSec: 2.2,
+    visualTheme: 'avalanche_sovereign',
+    attacks: [
+      { id: 'solar_bottom_waves', name: 'Campanada Final', pattern: 'solar_bottom_waves', telegraphSec: 1.25, executeSec: 0.44 },
+      { id: 'avalanche_leap_4x3', name: 'Salto del Reloj', pattern: 'avalanche_leap_4x3', telegraphSec: 1.25, executeSec: 0.44 },
+    ],
+    summary: 'Nvl 60 · Boss Relojería · 4×4 · 3200 HP',
   },
 };
 
@@ -745,6 +1025,267 @@ const CAMPAIGN_FORMATIONS = {
       { id: 'wandering_griffin', r: 1, c: 6 },
       { id: 'ram_rook', r: 0, c: 0 },
       { id: 'sniper_bishop', r: 0, c: 7 },
+    ],
+  },
+
+  // BIOME 4: VOLCÁN Y FORJA FUNDIDA (Levels 31-40) — introduces Alfil Dragón (31+) & Canciller Devastador (36+)
+  31: {
+    name: 'Ladera de Basalto',
+    playerStart: { r: 7, c: 3 },
+    spawns: [
+      { id: 'dragon_bishop', r: 0, c: 2 },
+      { id: 'dragon_bishop', r: 0, c: 5 },
+      { id: 'vanguard_pawn', r: 2, c: 3 },
+      { id: 'stalker_knight', r: 1, c: 6 },
+    ],
+  },
+  32: {
+    name: 'Río de Ceniza',
+    playerStart: { r: 7, c: 4 },
+    spawns: [
+      { id: 'dragon_bishop', r: 0, c: 1 },
+      { id: 'ram_rook', r: 0, c: 7 },
+      { id: 'shield_superpawn', r: 2, c: 4 },
+      { id: 'wandering_griffin', r: 1, c: 5 },
+    ],
+  },
+  33: {
+    name: 'Fosa Incandescente',
+    playerStart: { r: 7, c: 3 },
+    spawns: [
+      { id: 'dragon_bishop', r: 0, c: 0 },
+      { id: 'dragon_bishop', r: 0, c: 7 },
+      { id: 'shield_superpawn', r: 2, c: 3 },
+      { id: 'stalker_knight', r: 1, c: 2 },
+      { id: 'ram_rook', r: 0, c: 4 },
+    ],
+  },
+  34: {
+    name: 'Puerta del Yunque',
+    playerStart: { r: 7, c: 4 },
+    spawns: [
+      { id: 'dragon_bishop', r: 1, c: 1 },
+      { id: 'dragon_bishop', r: 1, c: 6 },
+      { id: 'wandering_griffin', r: 0, c: 3 },
+      { id: 'shield_superpawn', r: 2, c: 4 },
+      { id: 'sniper_bishop', r: 0, c: 7 },
+    ],
+  },
+  36: {
+    name: 'Forja de los Cancilleres',
+    playerStart: { r: 7, c: 3 },
+    spawns: [
+      { id: 'devastator_chancellor', r: 0, c: 3 },
+      { id: 'dragon_bishop', r: 0, c: 6 },
+      { id: 'vanguard_pawn', r: 2, c: 2 },
+      { id: 'shield_superpawn', r: 2, c: 5 },
+    ],
+  },
+  37: {
+    name: 'Escoria Ardiente',
+    playerStart: { r: 7, c: 4 },
+    spawns: [
+      { id: 'devastator_chancellor', r: 0, c: 1 },
+      { id: 'devastator_chancellor', r: 0, c: 6 },
+      { id: 'dragon_bishop', r: 1, c: 4 },
+      { id: 'stalker_knight', r: 2, c: 2 },
+    ],
+  },
+  38: {
+    name: 'Cámara de Obsidiana',
+    playerStart: { r: 7, c: 3 },
+    spawns: [
+      { id: 'devastator_chancellor', r: 0, c: 0 },
+      { id: 'dragon_bishop', r: 0, c: 7 },
+      { id: 'wandering_griffin', r: 1, c: 2 },
+      { id: 'shield_superpawn', r: 2, c: 3 },
+      { id: 'ram_rook', r: 0, c: 5 },
+    ],
+  },
+  39: {
+    name: 'Cráter del Coloso',
+    playerStart: { r: 7, c: 4 },
+    spawns: [
+      { id: 'devastator_chancellor', r: 0, c: 2 },
+      { id: 'devastator_chancellor', r: 0, c: 5 },
+      { id: 'dragon_bishop', r: 1, c: 0 },
+      { id: 'dragon_bishop', r: 1, c: 7 },
+      { id: 'shield_superpawn', r: 2, c: 4 },
+    ],
+  },
+
+  // BIOME 5: ABISMO SUMERGIDO (Levels 41-50) — introduces Dama Cazadora (41+) & Emperador Centinela (46+)
+  41: {
+    name: 'Arrecife Oscuro',
+    playerStart: { r: 7, c: 3 },
+    spawns: [
+      { id: 'hunter_queen', r: 0, c: 4 },
+      { id: 'dragon_bishop', r: 0, c: 1 },
+      { id: 'shield_superpawn', r: 2, c: 3 },
+      { id: 'stalker_knight', r: 1, c: 6 },
+    ],
+  },
+  42: {
+    name: 'Corriente Turquesa',
+    playerStart: { r: 7, c: 4 },
+    spawns: [
+      { id: 'hunter_queen', r: 0, c: 2 },
+      { id: 'devastator_chancellor', r: 0, c: 6 },
+      { id: 'wandering_griffin', r: 1, c: 4 },
+      { id: 'vanguard_pawn', r: 2, c: 1 },
+    ],
+  },
+  43: {
+    name: 'Caza Bioluminiscente',
+    playerStart: { r: 7, c: 3 },
+    spawns: [
+      { id: 'hunter_queen', r: 0, c: 1 },
+      { id: 'hunter_queen', r: 0, c: 6 },
+      { id: 'shield_superpawn', r: 2, c: 4 },
+      { id: 'dragon_bishop', r: 1, c: 3 },
+    ],
+  },
+  44: {
+    name: 'Santuario del Coral',
+    playerStart: { r: 7, c: 4 },
+    spawns: [
+      { id: 'hunter_queen', r: 0, c: 3 },
+      { id: 'devastator_chancellor', r: 0, c: 0 },
+      { id: 'devastator_chancellor', r: 0, c: 7 },
+      { id: 'shield_superpawn', r: 2, c: 2 },
+      { id: 'dragon_bishop', r: 1, c: 5 },
+    ],
+  },
+  46: {
+    name: 'Trono Hundido',
+    playerStart: { r: 7, c: 3 },
+    spawns: [
+      { id: 'sentinel_emperor', r: 1, c: 4 },
+      { id: 'hunter_queen', r: 0, c: 1 },
+      { id: 'dragon_bishop', r: 0, c: 6 },
+      { id: 'vanguard_pawn', r: 2, c: 2 },
+    ],
+  },
+  47: {
+    name: 'Guardia de la Fosa',
+    playerStart: { r: 7, c: 4 },
+    spawns: [
+      { id: 'sentinel_emperor', r: 1, c: 2 },
+      { id: 'sentinel_emperor', r: 1, c: 5 },
+      { id: 'hunter_queen', r: 0, c: 7 },
+      { id: 'stalker_knight', r: 2, c: 4 },
+    ],
+  },
+  48: {
+    name: 'Marea Abisal',
+    playerStart: { r: 7, c: 3 },
+    spawns: [
+      { id: 'sentinel_emperor', r: 1, c: 3 },
+      { id: 'hunter_queen', r: 0, c: 0 },
+      { id: 'devastator_chancellor', r: 0, c: 7 },
+      { id: 'wandering_griffin', r: 1, c: 6 },
+      { id: 'shield_superpawn', r: 2, c: 1 },
+    ],
+  },
+  49: {
+    name: 'Fauces del Kraken',
+    playerStart: { r: 7, c: 4 },
+    spawns: [
+      { id: 'sentinel_emperor', r: 1, c: 4 },
+      { id: 'hunter_queen', r: 0, c: 1 },
+      { id: 'hunter_queen', r: 0, c: 6 },
+      { id: 'devastator_chancellor', r: 0, c: 3 },
+      { id: 'dragon_bishop', r: 2, c: 2 },
+    ],
+  },
+
+  // BIOME 6: CIUDADELA MECÁNICA / RELOJERÍA (Levels 51-60) — introduces Peón Detonador (51+) & Espectro Real (56+)
+  51: {
+    name: 'Engranaje Exterior',
+    playerStart: { r: 7, c: 3 },
+    spawns: [
+      { id: 'detonator_pawn', r: 2, c: 2 },
+      { id: 'detonator_pawn', r: 2, c: 5 },
+      { id: 'hunter_queen', r: 0, c: 3 },
+      { id: 'dragon_bishop', r: 0, c: 6 },
+    ],
+  },
+  52: {
+    name: 'Taller de Pólvora',
+    playerStart: { r: 7, c: 4 },
+    spawns: [
+      { id: 'detonator_pawn', r: 2, c: 1 },
+      { id: 'detonator_pawn', r: 2, c: 4 },
+      { id: 'detonator_pawn', r: 2, c: 6 },
+      { id: 'devastator_chancellor', r: 0, c: 2 },
+      { id: 'sentinel_emperor', r: 1, c: 5 },
+    ],
+  },
+  53: {
+    name: 'Péndulos Cruzados',
+    playerStart: { r: 7, c: 3 },
+    spawns: [
+      { id: 'detonator_pawn', r: 2, c: 3 },
+      { id: 'detonator_pawn', r: 2, c: 5 },
+      { id: 'hunter_queen', r: 0, c: 0 },
+      { id: 'hunter_queen', r: 0, c: 7 },
+      { id: 'shield_superpawn', r: 1, c: 4 },
+    ],
+  },
+  54: {
+    name: 'Cámara del Volante',
+    playerStart: { r: 7, c: 4 },
+    spawns: [
+      { id: 'detonator_pawn', r: 2, c: 2 },
+      { id: 'detonator_pawn', r: 2, c: 6 },
+      { id: 'sentinel_emperor', r: 1, c: 3 },
+      { id: 'devastator_chancellor', r: 0, c: 0 },
+      { id: 'dragon_bishop', r: 0, c: 7 },
+    ],
+  },
+  56: {
+    name: 'Sala de los Espectros',
+    playerStart: { r: 7, c: 3 },
+    spawns: [
+      { id: 'royal_wraith', r: 1, c: 2 },
+      { id: 'royal_wraith', r: 1, c: 5 },
+      { id: 'detonator_pawn', r: 2, c: 3 },
+      { id: 'hunter_queen', r: 0, c: 6 },
+    ],
+  },
+  57: {
+    name: 'Relojería Letal',
+    playerStart: { r: 7, c: 4 },
+    spawns: [
+      { id: 'royal_wraith', r: 1, c: 1 },
+      { id: 'royal_wraith', r: 1, c: 6 },
+      { id: 'sentinel_emperor', r: 0, c: 3 },
+      { id: 'detonator_pawn', r: 2, c: 4 },
+      { id: 'detonator_pawn', r: 2, c: 2 },
+    ],
+  },
+  58: {
+    name: 'Núcleo de Latón',
+    playerStart: { r: 7, c: 3 },
+    spawns: [
+      { id: 'royal_wraith', r: 1, c: 4 },
+      { id: 'sentinel_emperor', r: 0, c: 2 },
+      { id: 'hunter_queen', r: 0, c: 5 },
+      { id: 'devastator_chancellor', r: 0, c: 0 },
+      { id: 'detonator_pawn', r: 2, c: 3 },
+      { id: 'detonator_pawn', r: 2, c: 6 },
+    ],
+  },
+  59: {
+    name: 'Último Segundo',
+    playerStart: { r: 7, c: 4 },
+    spawns: [
+      { id: 'royal_wraith', r: 1, c: 2 },
+      { id: 'royal_wraith', r: 1, c: 5 },
+      { id: 'sentinel_emperor', r: 0, c: 4 },
+      { id: 'hunter_queen', r: 0, c: 0 },
+      { id: 'devastator_chancellor', r: 0, c: 7 },
+      { id: 'detonator_pawn', r: 2, c: 3 },
     ],
   },
 };
@@ -1642,18 +2183,27 @@ export function unequipRpgSpellSlot(save, slotIndex) {
 }
 
 /**
- * Cumulative Standard Enemy Scaling based on Sub-Bosses & Bosses cleared prior to this level:
- * - Every 5 levels (5, 10, 15, 20, 25, 30...) adds +100% base HP and speeds up attack cadence by 5%.
- * - Biome 3 (Levels 21-30) adds an extra +50% HP on top of boss-cleared scaling.
+ * Anti-Snowball Standard Enemy Scaling:
+ * - Levels 1-30 (first 6 bosses): +100% base HP per boss cleared (plus Biome 3 +50% HP bonus).
+ * - Levels 31+ (boss 7+): smoothed to +50% base HP per boss cleared (prevents 12x HP bloat).
+ * - Attack cadence reduction strictly capped at 35% (min multiplier 0.65) so telegraphs stay readable.
  */
 export function getEnemyScalingForLevel(levelNumber) {
   const lvl = Math.max(1, Number(levelNumber) || 1);
   const bossesCleared = Math.max(0, Math.floor((lvl - 1) / 5));
-  const biome3HpMult = lvl >= 21 && lvl <= 30 ? 1.5 : 1;
+  let hpMultiplier;
+  if (bossesCleared <= 5) {
+    const biome3HpMult = lvl >= 21 && lvl <= 30 ? 1.5 : 1;
+    hpMultiplier = (1 + bossesCleared) * biome3HpMult;
+  } else {
+    // Smooth +50% per boss cleared after level 30
+    hpMultiplier = 7 + (bossesCleared - 6) * 0.5;
+  }
+  const cadenceMultiplier = Math.max(0.65, Math.pow(0.95, bossesCleared));
   return {
     bossesCleared,
-    hpMultiplier: Number(((1 + bossesCleared) * biome3HpMult).toFixed(2)),
-    cadenceMultiplier: Math.pow(0.95, bossesCleared),
+    hpMultiplier: Number(hpMultiplier.toFixed(2)),
+    cadenceMultiplier: Number(cadenceMultiplier.toFixed(3)),
   };
 }
 

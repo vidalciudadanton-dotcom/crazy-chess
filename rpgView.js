@@ -1311,7 +1311,27 @@ export class RpgView {
     if (node) return node;
 
     const el = document.createElement('div');
-    el.className = `rpg-entity is-enemy is-${enemy.telegraphStyle}`;
+    const hpTier = enemy.maxHp >= 5 ? 'elite' : enemy.maxHp >= 3 ? 'veteran' : 'normal';
+    const biomeId = this.engine?.biomeId || 'field';
+    el.className = `rpg-entity is-enemy is-${enemy.telegraphStyle} is-tier-${hpTier} is-skin-${biomeId}`;
+    el.dataset.hpTier = hpTier;
+    el.dataset.biome = biomeId;
+
+    // Evolutionary rank ornament (Veteran: subtle base ring + crest; Elite: full crown + glowing core)
+    if (hpTier === 'veteran') {
+      const rankRing = document.createElement('span');
+      rankRing.className = 'rpg-rank-ring is-veteran';
+      el.appendChild(rankRing);
+    } else if (hpTier === 'elite') {
+      const rankRing = document.createElement('span');
+      rankRing.className = 'rpg-rank-ring is-elite';
+      el.appendChild(rankRing);
+      const crown = document.createElement('span');
+      crown.className = 'rpg-elite-crown';
+      crown.textContent = '♛';
+      el.appendChild(crown);
+    }
+
     el.appendChild(createPieceSvgElement({ type: enemy.pieceType, color: 'b' }, this.activePieceStyle));
 
     const hpWrap = document.createElement('div');
@@ -1402,7 +1422,77 @@ export class RpgView {
     const p = this.engine.player;
     const ready = this.engine.canPlayerActNow();
 
-    // 0A. Frozen Tiles (3.0s glacial cyan frost squares from La Aguja de Escarcha)
+    // 0A. Biome 4 / 5 / 6 Environmental Hazards & Peón Detonador 3x3 Bombs
+    const hz = this.engine.hazardState;
+    if (hz) {
+      if (hz.type === 'volcano' && hz.squares.length > 0) {
+        const isAct = hz.phase === 'active';
+        const pulse = 0.65 + Math.sin(this.engine.elapsedSec * 14) * 0.28;
+        for (let i = 0; i < hz.squares.length; i++) {
+          const sq = hz.squares[i];
+          const sx = sq.c * 100;
+          const sy = sq.r * 100;
+          if (isAct) {
+            parts.push(
+              `<rect x="${sx + 3}" y="${sy + 3}" width="94" height="94" rx="10" fill="rgba(234, 88, 12, 0.58)" stroke="#fb923c" stroke-width="6" />` +
+              `<path d="M ${sx + 18} ${sy + 74} L ${sx + 44} ${sy + 32} L ${sx + 62} ${sy + 54} L ${sx + 82} ${sy + 24}" fill="none" stroke="#fef08a" stroke-width="5" stroke-linecap="round" />`
+            );
+          } else {
+            parts.push(
+              `<rect x="${sx + 5}" y="${sy + 5}" width="90" height="90" rx="10" fill="rgba(249, 115, 22, 0.24)" stroke="#f97316" stroke-width="5" stroke-dasharray="12 8" opacity="${pulse.toFixed(2)}" />` +
+              `<text x="${sx + 50}" y="${sy + 66}" text-anchor="middle" font-size="44" font-weight="900" fill="#fb923c" stroke="#111" stroke-width="6" paint-order="stroke">!</text>`
+            );
+          }
+        }
+      } else if (hz.type === 'abyss' && hz.phase === 'warn') {
+        const pulse = 0.55 + Math.sin(this.engine.elapsedSec * 12) * 0.35;
+        const fromLeft = hz.dir > 0;
+        const edgeX = fromLeft ? 10 : 756;
+        const arrow = fromLeft ? '→' : '←';
+        parts.push(
+          `<rect x="${fromLeft ? 0 : 748}" y="0" width="52" height="800" fill="rgba(45, 212, 191, ${(0.28 * pulse).toFixed(2)})" />`
+        );
+        for (let row = 0; row < 8; row++) {
+          parts.push(
+            `<text x="${edgeX + 16}" y="${row * 100 + 64}" text-anchor="middle" font-size="40" font-weight="900" fill="#2dd4bf" stroke="#042f2e" stroke-width="5" paint-order="stroke" opacity="${pulse.toFixed(2)}">${arrow}</text>`
+          );
+        }
+      } else if (hz.type === 'clockwork') {
+        const isWarn = hz.phase === 'warn';
+        const spin = isWarn ? (this.engine.elapsedSec * 180) % 360 : (this.engine.elapsedSec * 18) % 360;
+        parts.push(
+          `<g transform="translate(400 400)">` +
+          `<circle r="86" fill="${isWarn ? 'rgba(250, 204, 21, 0.22)' : 'rgba(202, 138, 4, 0.12)'}" stroke="${isWarn ? '#facc15' : 'rgba(234, 179, 8, 0.55)'}" stroke-width="${isWarn ? 7 : 4}" stroke-dasharray="22 14" transform="rotate(${spin.toFixed(0)})" />` +
+          `<circle r="36" fill="none" stroke="${isWarn ? '#fef08a' : 'rgba(234, 179, 8, 0.45)'}" stroke-width="4" />` +
+          (isWarn
+            ? `<text x="0" y="14" text-anchor="middle" font-size="42" font-weight="900" fill="#fde047" stroke="#111" stroke-width="5" paint-order="stroke">↻</text>`
+            : '') +
+          `</g>` +
+          `<rect x="303" y="303" width="194" height="194" rx="12" fill="none" stroke="${isWarn ? '#facc15' : 'rgba(234, 179, 8, 0.42)'}" stroke-width="${isWarn ? 6 : 3}" ${isWarn ? '' : 'stroke-dasharray="14 10"'} />`
+        );
+      }
+    }
+
+    // 0A2. Peón Detonador 3x3 countdown bombs
+    if (this.engine.pendingDetonations && this.engine.pendingDetonations.length > 0) {
+      for (let i = 0; i < this.engine.pendingDetonations.length; i++) {
+        const bomb = this.engine.pendingDetonations[i];
+        const prog = 1 - Math.max(0, bomb.timer / Math.max(0.01, bomb.duration));
+        for (let dr = -1; dr <= 1; dr++) {
+          for (let dc = -1; dc <= 1; dc++) {
+            const nr = bomb.r + dr;
+            const nc = bomb.c + dc;
+            if (nr < 0 || nr > 7 || nc < 0 || nc > 7) continue;
+            parts.push(
+              `<rect x="${nc * 100 + 4}" y="${nr * 100 + 4}" width="92" height="92" rx="10" fill="rgba(239, 68, 68, ${(0.22 + prog * 0.32).toFixed(2)})" stroke="#f97316" stroke-width="5" />` +
+              `<text x="${nc * 100 + 50}" y="${nr * 100 + 66}" text-anchor="middle" font-size="44" font-weight="900" fill="#fef08a" stroke="#111" stroke-width="6" paint-order="stroke">!</text>`
+            );
+          }
+        }
+      }
+    }
+
+    // 0A3. Frozen Tiles (3.0s glacial cyan frost squares from La Aguja de Escarcha)
     for (const tile of this.engine.frozenTiles.values()) {
       const fx = tile.c * 100;
       const fy = tile.r * 100;
@@ -1617,6 +1707,70 @@ export class RpgView {
           `<path d="M ${fx} ${fy} Q ${mx} ${my} ${tx} ${ty}" fill="none" stroke="#a855f7" stroke-width="6" stroke-dasharray="14 10" opacity="0.8" />` +
           `<circle cx="${tx}" cy="${ty}" r="${(34 + prog * 8).toFixed(1)}" fill="rgba(168, 85, 247, 0.22)" stroke="#e11d48" stroke-width="7" />` +
           `<path d="M ${tx} ${ty - 26} L ${tx + 22} ${ty + 14} L ${tx} ${ty + 4} L ${tx - 22} ${ty + 14} Z" fill="rgba(192, 132, 252, 0.55)" stroke="#f43f5e" stroke-width="4" />`
+        );
+      } else if (e.telegraphStyle === 'dragon_bishop') {
+        // Alfil Dragón: volcanic amber-crimson beam or cross step
+        parts.push(
+          `<rect x="${e.fromC * 100 + 5}" y="${e.fromR * 100 + 5}" width="90" height="90" rx="8" fill="none" stroke="#fb923c" stroke-width="5" />` +
+          `<line x1="${fx}" y1="${fy}" x2="${tx}" y2="${ty}" stroke="rgba(249, 115, 22, 0.42)" stroke-width="18" stroke-linecap="round" />` +
+          `<line x1="${fx}" y1="${fy}" x2="${tx}" y2="${ty}" stroke="#f97316" stroke-width="6" stroke-linecap="round" />` +
+          `<rect x="${e.toC * 100 + 6}" y="${e.toR * 100 + 6}" width="88" height="88" rx="8" fill="rgba(249, 115, 22, 0.28)" stroke="#fb923c" stroke-width="6" />`
+        );
+      } else if (e.telegraphStyle === 'chancellor') {
+        // Canciller Devastador: alternates Rook lane or Knight arc
+        const isSlide = e.pathSquares && e.pathSquares.length > 1;
+        if (isSlide) {
+          parts.push(
+            `<rect x="${e.fromC * 100 + 5}" y="${e.fromR * 100 + 5}" width="90" height="90" rx="8" fill="none" stroke="#f87171" stroke-width="5" />` +
+            `<line x1="${fx}" y1="${fy}" x2="${tx}" y2="${ty}" stroke="rgba(239, 68, 68, 0.75)" stroke-width="16" stroke-linecap="round" />` +
+            `<rect x="${e.toC * 100 + 5}" y="${e.toR * 100 + 5}" width="90" height="90" rx="8" fill="rgba(220, 38, 38, 0.34)" stroke="#ef4444" stroke-width="6" />`
+          );
+        } else {
+          const mx = (fx + tx) / 2;
+          const my = (fy + ty) / 2 - 58;
+          parts.push(
+            `<rect x="${e.fromC * 100 + 6}" y="${e.fromR * 100 + 6}" width="88" height="88" rx="8" fill="none" stroke="#fbbf24" stroke-width="5" />` +
+            `<path d="M ${fx} ${fy} Q ${mx} ${my} ${tx} ${ty}" fill="none" stroke="#f59e0b" stroke-width="8" stroke-dasharray="16 10" />` +
+            `<circle cx="${tx}" cy="${ty}" r="32" fill="rgba(245, 158, 11, 0.25)" stroke="#f97316" stroke-width="6" />`
+          );
+        }
+      } else if (e.telegraphStyle === 'hunter_queen') {
+        // Dama Cazadora: razor-thin crimson targeting laser across 8 dirs
+        parts.push(
+          `<rect x="${e.fromC * 100 + 6}" y="${e.fromR * 100 + 6}" width="88" height="88" rx="8" fill="none" stroke="#f43f5e" stroke-width="5" />` +
+          `<line x1="${fx}" y1="${fy}" x2="${tx}" y2="${ty}" stroke="rgba(244, 63, 94, 0.34)" stroke-width="14" stroke-linecap="round" />` +
+          `<line x1="${fx}" y1="${fy}" x2="${tx}" y2="${ty}" stroke="#fb7185" stroke-width="4" stroke-linecap="round" />` +
+          `<circle cx="${tx}" cy="${ty}" r="30" fill="rgba(225, 29, 72, 0.22)" stroke="#f43f5e" stroke-width="5" />`
+        );
+      } else if (e.telegraphStyle === 'emperor') {
+        // Emperador Centinela: royal gold-crimson line or Camel arc
+        const isSlide = e.pathSquares && e.pathSquares.length > 1;
+        parts.push(
+          `<rect x="${e.fromC * 100 + 4}" y="${e.fromR * 100 + 4}" width="92" height="92" rx="10" fill="rgba(250, 204, 21, 0.14)" stroke="#facc15" stroke-width="6" />` +
+          (isSlide
+            ? `<line x1="${fx}" y1="${fy}" x2="${tx}" y2="${ty}" stroke="#facc15" stroke-width="9" stroke-linecap="round" opacity="0.85" />`
+            : `<path d="M ${fx} ${fy} Q ${(fx + tx) / 2} ${(fy + ty) / 2 - 70} ${tx} ${ty}" fill="none" stroke="#facc15" stroke-width="7" stroke-dasharray="14 10" />`) +
+          `<rect x="${e.toC * 100 + 5}" y="${e.toR * 100 + 5}" width="90" height="90" rx="10" fill="rgba(239, 68, 68, 0.32)" stroke="#fde047" stroke-width="6" />`
+        );
+      } else if (e.telegraphStyle === 'detonator') {
+        // Peón Detonador: pulsing hazard orange frame
+        parts.push(
+          `<rect x="${e.fromC * 100 + 6}" y="${e.fromR * 100 + 6}" width="88" height="88" rx="8" fill="rgba(249, 115, 22, 0.18)" stroke="#fb923c" stroke-width="5" />` +
+          `<rect x="${e.toC * 100 + 6}" y="${e.toR * 100 + 6}" width="88" height="88" rx="8" fill="rgba(239, 68, 68, ${(0.24 + pulse * 0.25).toFixed(2)})" stroke="#f97316" stroke-width="6" />`
+        );
+      } else if (e.telegraphStyle === 'wraith') {
+        // Espectro Real: translucent cyan-violet spectral dash trail
+        parts.push(
+          `<rect x="${e.fromC * 100 + 6}" y="${e.fromR * 100 + 6}" width="88" height="88" rx="10" fill="rgba(56, 189, 248, 0.16)" stroke="#38bdf8" stroke-width="5" stroke-dasharray="10 6" />` +
+          `<line x1="${fx}" y1="${fy}" x2="${tx}" y2="${ty}" stroke="rgba(168, 85, 247, 0.7)" stroke-width="14" stroke-linecap="round" />` +
+          `<rect x="${e.toC * 100 + 6}" y="${e.toR * 100 + 6}" width="88" height="88" rx="10" fill="rgba(168, 85, 247, 0.28)" stroke="#38bdf8" stroke-width="6" />`
+        );
+      }
+
+      // Elite (5+ HP) double-outline telegraph frame for clear visual hierarchy
+      if (e.maxHp >= 5) {
+        parts.push(
+          `<rect x="${e.toC * 100 + 1}" y="${e.toR * 100 + 1}" width="98" height="98" rx="11" fill="none" stroke="#fde047" stroke-width="3" stroke-dasharray="14 8" opacity="0.9" />`
         );
       }
     }
@@ -1912,7 +2066,7 @@ export class RpgView {
         const nameEl = document.getElementById('rpg-boss-name');
         const hpTextEl = document.getElementById('rpg-boss-hp-text');
         const hpFillEl = document.getElementById('rpg-boss-hp-fill');
-        const biomeLabel = b.biomeId === 'desert' ? 'Desierto' : b.biomeId === 'snow' ? 'Nieve' : 'Campo';
+        const biomeLabel = getRpgBiomeDef(b.biomeId)?.name || 'Campo';
         if (badgeEl) badgeEl.textContent = `Nvl ${b.level} · ${b.tier} ${biomeLabel}`;
         if (nameEl) nameEl.textContent = `${b.name} (${b.weaponName})`;
         if (hpTextEl) hpTextEl.textContent = `${b.hp} / ${b.maxHp} HP`;
