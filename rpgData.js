@@ -832,7 +832,7 @@ export const RPG_SAVE_KEY = 'crazychess.rpg.save.v1';
 
 export function createDefaultRpgSave() {
   return {
-    version: 1,
+    version: 2,
     highestUnlockedLevel: 1,
     clearedLevels: [],
     gold: 0,
@@ -840,11 +840,12 @@ export function createDefaultRpgSave() {
     equipment: {
       weapon: null,
       armor: null,
-      charm: null,
+      ring: null,
+      relic: null,
     },
     equippedSkills: [null, null, null, null],
     ownedItems: [],
-    upgrades: {},
+    upgrades: { core_awakening: 1 },
     selectedBiomeId: 'field',
   };
 }
@@ -856,21 +857,32 @@ export function loadRpgSave() {
     if (!raw) return base;
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return base;
+    const eqRaw = parsed.equipment || {};
+    const mergedUpgrades =
+      parsed.upgrades && typeof parsed.upgrades === 'object'
+        ? { core_awakening: 1, ...parsed.upgrades }
+        : { core_awakening: 1 };
     return {
       ...base,
       ...parsed,
+      version: 2,
       highestUnlockedLevel: Math.max(1, Math.min(RPG_LEVELS.length, Number(parsed.highestUnlockedLevel) || 1)),
       clearedLevels: Array.isArray(parsed.clearedLevels)
         ? Array.from(new Set(parsed.clearedLevels.map((n) => Number(n)).filter((n) => n >= 1 && n <= RPG_LEVELS.length)))
         : [],
       gold: Math.max(0, Math.floor(Number(parsed.gold) || 0)),
       skillCoins: Math.max(0, Math.floor(Number(parsed.skillCoins) || 0)),
-      equipment: { ...base.equipment, ...(parsed.equipment || {}) },
+      equipment: {
+        weapon: eqRaw.weapon || null,
+        armor: eqRaw.armor || null,
+        ring: eqRaw.ring || null,
+        relic: eqRaw.relic || eqRaw.charm || null,
+      },
       equippedSkills: Array.isArray(parsed.equippedSkills)
         ? [0, 1, 2, 3].map((i) => parsed.equippedSkills[i] ?? null)
         : base.equippedSkills,
-      ownedItems: Array.isArray(parsed.ownedItems) ? [...parsed.ownedItems] : [],
-      upgrades: parsed.upgrades && typeof parsed.upgrades === 'object' ? { ...parsed.upgrades } : {},
+      ownedItems: Array.isArray(parsed.ownedItems) ? Array.from(new Set(parsed.ownedItems)) : [],
+      upgrades: mergedUpgrades,
       selectedBiomeId: RPG_BIOMES[parsed.selectedBiomeId] ? parsed.selectedBiomeId : 'field',
     };
   } catch {
@@ -915,5 +927,469 @@ export function claimLevelVictory(save, levelDef) {
         ? getRpgLevelDef(levelDef.level + 1).biomeId
         : null,
   };
+}
+
+/* ==========================================================================
+   Radial Upgrade Tree (Skill Coins) — 3 Branches Radiating from Center
+   ========================================================================== */
+
+export const RPG_UPGRADE_NODES = [
+  // Center Core
+  {
+    id: 'core_awakening',
+    name: 'Núcleo Real',
+    branch: 'core',
+    icon: '♔',
+    x: 50,
+    y: 50,
+    requires: null,
+    maxRank: 1,
+    baseCost: 0,
+    costStep: 0,
+    effect: {},
+    desc: 'Origen del árbol radial. Desbloquea las 3 ramas de progresión permanente.',
+  },
+
+  // Branch 1: Fuerza y Combate (Top-Left, Crimson)
+  {
+    id: 'atk_1',
+    name: 'Filo Real',
+    branch: 'power',
+    icon: '⚔️',
+    x: 33,
+    y: 38,
+    requires: 'core_awakening',
+    maxRank: 3,
+    baseCost: 2,
+    costStep: 1,
+    effect: { atk: 1 },
+    desc: '+1 ATK permanente por rango.',
+  },
+  {
+    id: 'kb_1',
+    name: 'Impulso de Ariete',
+    branch: 'power',
+    icon: '💨',
+    x: 20,
+    y: 26,
+    requires: 'atk_1',
+    maxRank: 2,
+    baseCost: 3,
+    costStep: 2,
+    effect: { knockback: 1 },
+    desc: '+1 casilla de Knockback por rango al golpear enemigos.',
+  },
+  {
+    id: 'atk_2',
+    name: 'Furia de Campeón',
+    branch: 'power',
+    icon: '🔥',
+    x: 34,
+    y: 16,
+    requires: 'atk_1',
+    maxRank: 3,
+    baseCost: 4,
+    costStep: 2,
+    effect: { atk: 3 },
+    desc: '+3 ATK permanente por rango para atravesar Bosses avanzados.',
+  },
+  {
+    id: 'boss_stagger',
+    name: 'Rompe-Titanes',
+    branch: 'power',
+    icon: '💥',
+    x: 16,
+    y: 10,
+    requires: 'atk_2',
+    maxRank: 1,
+    baseCost: 8,
+    costStep: 0,
+    effect: { bossStagger: true },
+    desc: 'Permite aplicar Knockback y Stagger (+0.45 s de aturdimiento) al golpear a los Bosses.',
+  },
+
+  // Branch 2: Agilidad, Combo y Patrones (Top-Right, Cyan)
+  {
+    id: 'cd_1',
+    name: 'Paso Ligero',
+    branch: 'agility',
+    icon: '⚡',
+    x: 67,
+    y: 38,
+    requires: 'core_awakening',
+    maxRank: 3,
+    baseCost: 2,
+    costStep: 1,
+    effect: { cooldownDelta: -0.12 },
+    desc: '-0.12 s al Cooldown base de movimiento por rango.',
+  },
+  {
+    id: 'combo_1',
+    name: 'Cadena de Golpes',
+    branch: 'agility',
+    icon: '⛓️',
+    x: 80,
+    y: 26,
+    requires: 'cd_1',
+    maxRank: 2,
+    baseCost: 4,
+    costStep: 2,
+    effect: { comboCharges: 1 },
+    desc: '+1 carga de Combo adicional por rango para encadenar saltos.',
+  },
+  {
+    id: 'combo_win',
+    name: 'Ritmo Fluido',
+    branch: 'agility',
+    icon: '⏱️',
+    x: 86,
+    y: 44,
+    requires: 'combo_1',
+    maxRank: 2,
+    baseCost: 3,
+    costStep: 1,
+    effect: { comboWindowDelta: 0.4 },
+    desc: '+0.40 s a la ventana de Combo por rango.',
+  },
+  {
+    id: 'move_ortho2',
+    name: 'Zancada Real',
+    branch: 'agility',
+    icon: '➕',
+    x: 68,
+    y: 15,
+    requires: 'combo_1',
+    maxRank: 1,
+    baseCost: 6,
+    costStep: 0,
+    effect: { orthoRange: 2 },
+    desc: 'Desbloquea saltos ortogonales de 2 casillas (como un Rey Rápido).',
+  },
+  {
+    id: 'move_diag2',
+    name: 'Corte Diagonal',
+    branch: 'agility',
+    icon: '✖️',
+    x: 86,
+    y: 10,
+    requires: 'move_ortho2',
+    maxRank: 1,
+    baseCost: 7,
+    costStep: 0,
+    effect: { diagRange: 2 },
+    desc: 'Desbloquea saltos diagonales de 2 casillas para esquivar áreas de Bosses.',
+  },
+
+  // Branch 3: Vitalidad y Resistencia (Bottom, Emerald)
+  {
+    id: 'hp_1',
+    name: 'Coraza Real',
+    branch: 'vitality',
+    icon: '❤️',
+    x: 50,
+    y: 68,
+    requires: 'core_awakening',
+    maxRank: 3,
+    baseCost: 2,
+    costStep: 1,
+    effect: { maxHp: 1 },
+    desc: '+1 HP máximo por rango.',
+  },
+  {
+    id: 'hp_2',
+    name: 'Sangre de Titán',
+    branch: 'vitality',
+    icon: '🛡️',
+    x: 36,
+    y: 84,
+    requires: 'hp_1',
+    maxRank: 3,
+    baseCost: 4,
+    costStep: 2,
+    effect: { maxHp: 2 },
+    desc: '+2 HP máximos por rango para resistir embestidas de Bosses.',
+  },
+  {
+    id: 'cd_2',
+    name: 'Reflejos de Acero',
+    branch: 'vitality',
+    icon: '🌀',
+    x: 64,
+    y: 84,
+    requires: 'hp_1',
+    maxRank: 2,
+    baseCost: 5,
+    costStep: 2,
+    effect: { cooldownDelta: -0.12 },
+    desc: '-0.12 s adicionales al Cooldown de movimiento por rango.',
+  },
+];
+
+export function getUpgradeNodeCost(node, currentRank) {
+  return node.baseCost + currentRank * (node.costStep || 0);
+}
+
+export function canBuyUpgradeNode(save, node) {
+  const curRank = Number(save.upgrades?.[node.id]) || 0;
+  if (curRank >= node.maxRank) return { ok: false, reason: 'Máximo' };
+  if (node.requires && (Number(save.upgrades?.[node.requires]) || 0) < 1) {
+    return { ok: false, reason: 'Requiere nodo previo' };
+  }
+  const cost = getUpgradeNodeCost(node, curRank);
+  if (save.skillCoins < cost) {
+    return { ok: false, reason: `Faltan ${cost - save.skillCoins} ✨` };
+  }
+  return { ok: true, cost };
+}
+
+export function buyRpgUpgrade(save, nodeId) {
+  const node = RPG_UPGRADE_NODES.find((n) => n.id === nodeId);
+  if (!node) return { ok: false };
+  const check = canBuyUpgradeNode(save, node);
+  if (!check.ok) return check;
+  save.skillCoins -= check.cost;
+  save.upgrades[node.id] = (Number(save.upgrades[node.id]) || 0) + 1;
+  saveRpgSave(save);
+  return { ok: true, node, newRank: save.upgrades[node.id] };
+}
+
+/* ==========================================================================
+   Dynamic Biome Shop (Gold) — 4 Equipment Slots: Weapon, Armor, Ring, Relic
+   ========================================================================== */
+
+export const RPG_EQUIPMENT_SLOTS = [
+  { id: 'weapon', label: 'Arma', icon: '⚔️' },
+  { id: 'armor', label: 'Armadura', icon: '🛡️' },
+  { id: 'ring', label: 'Anillo', icon: '💍' },
+  { id: 'relic', label: 'Reliquia', icon: '🏺' },
+];
+
+export const RPG_SHOP_ITEMS = [
+  // Bioma 1: Campo
+  {
+    id: 'field_blade',
+    name: 'Espada de Prado',
+    slot: 'weapon',
+    biomeIndex: 1,
+    price: 45,
+    icon: '🗡️',
+    stats: { atk: 2 },
+    summary: '+2 ATK',
+  },
+  {
+    id: 'field_boots',
+    name: 'Botas Ligeras de Campo',
+    slot: 'armor',
+    biomeIndex: 1,
+    price: 55,
+    icon: '🥾',
+    stats: { maxHp: 1, cooldownDelta: -0.12 },
+    summary: '+1 HP · -0.12 s Cooldown',
+  },
+  {
+    id: 'field_ring',
+    name: 'Anillo de Trébol',
+    slot: 'ring',
+    biomeIndex: 1,
+    price: 50,
+    icon: '💍',
+    stats: { comboWindowDelta: 0.35, knockback: 1 },
+    summary: '+0.35 s Ventana Combo · +1 KB',
+  },
+  {
+    id: 'field_relic',
+    name: 'Estandarte de Peón',
+    slot: 'relic',
+    biomeIndex: 1,
+    price: 70,
+    icon: '🚩',
+    stats: { maxHp: 1, atk: 1 },
+    summary: '+1 HP · +1 ATK',
+  },
+
+  // Bioma 2: Desierto
+  {
+    id: 'desert_khopesh',
+    name: 'Khopesh de Arena',
+    slot: 'weapon',
+    biomeIndex: 2,
+    price: 140,
+    icon: '⚔️',
+    stats: { atk: 6, knockback: 1 },
+    summary: '+6 ATK · +1 KB',
+  },
+  {
+    id: 'desert_cuirass',
+    name: 'Coraza de Duna',
+    slot: 'armor',
+    biomeIndex: 2,
+    price: 160,
+    icon: '🛡️',
+    stats: { maxHp: 3, cooldownDelta: -0.1 },
+    summary: '+3 HP · -0.10 s Cooldown',
+  },
+  {
+    id: 'desert_ring',
+    name: 'Anillo Solar',
+    slot: 'ring',
+    biomeIndex: 2,
+    price: 150,
+    icon: '☀️',
+    stats: { comboCharges: 1, comboWindowDelta: 0.6 },
+    summary: '+1 Carga Combo · +0.60 s Ventana',
+  },
+  {
+    id: 'desert_relic',
+    name: 'Reloj del Péndulo',
+    slot: 'relic',
+    biomeIndex: 2,
+    price: 190,
+    icon: '⏳',
+    stats: { cooldownDelta: -0.18, atk: 4 },
+    summary: '-0.18 s Cooldown · +4 ATK',
+  },
+
+  // Bioma 3: Nieve / Tundra
+  {
+    id: 'snow_greatsword',
+    name: 'Mandoble de Avalancha',
+    slot: 'weapon',
+    biomeIndex: 3,
+    price: 340,
+    icon: '❄️',
+    stats: { atk: 18, knockback: 1 },
+    summary: '+18 ATK · +1 KB',
+  },
+  {
+    id: 'snow_aegis',
+    name: 'Escudo Glacial',
+    slot: 'armor',
+    biomeIndex: 3,
+    price: 380,
+    icon: '🧊',
+    stats: { maxHp: 6, iceImmune: true },
+    summary: '+6 HP · Inmune al resbalón de hielo',
+  },
+  {
+    id: 'snow_ring',
+    name: 'Sortija de Escarcha',
+    slot: 'ring',
+    biomeIndex: 3,
+    price: 360,
+    icon: '💎',
+    stats: { comboCharges: 1, cooldownDelta: -0.15, atk: 10 },
+    summary: '+1 Combo · -0.15 s CD · +10 ATK',
+  },
+  {
+    id: 'snow_relic',
+    name: 'Corazón de Titán',
+    slot: 'relic',
+    biomeIndex: 3,
+    price: 450,
+    icon: '👑',
+    stats: { maxHp: 5, atk: 15, bossStagger: true },
+    summary: '+5 HP · +15 ATK · Stagger a Bosses',
+  },
+];
+
+export function getRpgShopItem(id) {
+  return RPG_SHOP_ITEMS.find((it) => it.id === id) || null;
+}
+
+export function getHighestUnlockedBiomeIndex(save) {
+  const lvl = Number(save?.highestUnlockedLevel) || 1;
+  let maxB = 1;
+  for (const b of RPG_BIOME_LIST) {
+    if (lvl >= b.unlockLevel && b.index > maxB) maxB = b.index;
+  }
+  return maxB;
+}
+
+export function buyRpgShopItem(save, itemId) {
+  const item = getRpgShopItem(itemId);
+  if (!item) return { ok: false, reason: 'Artículo no encontrado' };
+  if (save.ownedItems.includes(item.id)) return { ok: false, reason: 'Ya adquirido' };
+  if (item.biomeIndex > getHighestUnlockedBiomeIndex(save)) {
+    return { ok: false, reason: `Desbloquea Bioma ${item.biomeIndex}` };
+  }
+  if (save.gold < item.price) return { ok: false, reason: 'Oro insuficiente' };
+
+  save.gold -= item.price;
+  save.ownedItems.push(item.id);
+  // Auto-equip if slot is currently empty for immediate convenience
+  if (!save.equipment[item.slot]) {
+    save.equipment[item.slot] = item.id;
+  }
+  saveRpgSave(save);
+  return { ok: true, item };
+}
+
+export function equipRpgItem(save, itemId) {
+  const item = getRpgShopItem(itemId);
+  if (!item || !save.ownedItems.includes(item.id)) return false;
+  save.equipment[item.slot] = item.id;
+  saveRpgSave(save);
+  return true;
+}
+
+export function unequipRpgSlot(save, slotId) {
+  if (!save.equipment || !(slotId in save.equipment)) return false;
+  save.equipment[slotId] = null;
+  saveRpgSave(save);
+  return true;
+}
+
+/**
+ * Computes final live player stats combining Base + Radial Upgrades + 4 Equipment Slots,
+ * enforcing safe combat bounds (e.g. minimum cooldown 0.25s).
+ */
+export function computeRpgPlayerStats(save) {
+  const out = {
+    ...RPG_PLAYER_BASE,
+    orthoRange: 1,
+    diagRange: 1,
+    bossStagger: false,
+    iceImmune: false,
+  };
+
+  if (!save) return out;
+
+  const applyBonus = (eff, mult = 1) => {
+    if (!eff) return;
+    if (eff.maxHp) out.maxHp += eff.maxHp * mult;
+    if (eff.atk) out.atk += eff.atk * mult;
+    if (eff.knockback) out.knockback += eff.knockback * mult;
+    if (eff.comboCharges) out.comboCharges += eff.comboCharges * mult;
+    if (eff.cooldownDelta) out.cooldownSec += eff.cooldownDelta * mult;
+    if (eff.comboWindowDelta) out.comboWindowSec += eff.comboWindowDelta * mult;
+    if (eff.orthoRange) out.orthoRange = Math.max(out.orthoRange, eff.orthoRange);
+    if (eff.diagRange) out.diagRange = Math.max(out.diagRange, eff.diagRange);
+    if (eff.bossStagger) out.bossStagger = true;
+    if (eff.iceImmune) out.iceImmune = true;
+  };
+
+  // 1. Radial Upgrade Tree bonuses
+  for (const node of RPG_UPGRADE_NODES) {
+    const rank = Number(save.upgrades?.[node.id]) || 0;
+    if (rank > 0) applyBonus(node.effect, rank);
+  }
+
+  // 2. Equipped Items (Weapon, Armor, Ring, Relic)
+  for (const slot of RPG_EQUIPMENT_SLOTS) {
+    const itemId = save.equipment?.[slot.id];
+    if (!itemId) continue;
+    const item = getRpgShopItem(itemId);
+    if (item) applyBonus(item.stats, 1);
+  }
+
+  // Safe combat clamps so stacked upgrades/items never break gameplay or visuals
+  out.maxHp = Math.max(1, Math.round(out.maxHp));
+  out.atk = Math.max(1, Math.round(out.atk));
+  out.knockback = Math.max(1, Math.min(5, Math.round(out.knockback)));
+  out.comboCharges = Math.max(1, Math.min(6, Math.round(out.comboCharges)));
+  out.cooldownSec = Number(Math.max(0.25, out.cooldownSec).toFixed(2));
+  out.comboWindowSec = Number(Math.max(0.8, Math.min(5.0, out.comboWindowSec)).toFixed(2));
+
+  return out;
 }
 

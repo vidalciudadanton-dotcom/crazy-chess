@@ -136,7 +136,7 @@ export class RpgEngine {
       maxHp: stats.maxHp,
       atk: stats.atk,
       knockback: stats.knockback,
-      cooldownSec: stats.cooldownSec,
+      cooldownSec: Math.max(0.25, Number(stats.cooldownSec) || RPG_PLAYER_BASE.cooldownSec),
       cooldownTimer: 0,
       comboCharges: stats.comboCharges,
       comboChargesLeft: 0,
@@ -147,6 +147,10 @@ export class RpgEngine {
       moveDurationSec: stats.moveDurationSec,
       inputBufferWindowSec: stats.inputBufferWindowSec,
       hurtInvulnSec: stats.hurtInvulnSec,
+      orthoRange: Number(stats.orthoRange) >= 2 ? 2 : 1,
+      diagRange: Number(stats.diagRange) >= 2 ? 2 : 1,
+      bossStagger: Boolean(stats.bossStagger),
+      iceImmune: Boolean(stats.iceImmune),
       invulnTimer: 0,
       moveAnim: null,
       bufferedTarget: null,
@@ -250,24 +254,52 @@ export class RpgEngine {
      Player Input, Cooldown, Combo & Input Buffer
      ======================================================================== */
 
-  getPlayerValidTargets() {
+  getPlayerValidTargets(fromR = null, fromC = null) {
     if (!this.player) return [];
-    const baseR = this.player.moveAnim ? this.player.moveAnim.toR : this.player.r;
-    const baseC = this.player.moveAnim ? this.player.moveAnim.toC : this.player.c;
+    const baseR = fromR !== null ? fromR : this.player.moveAnim ? this.player.moveAnim.toR : this.player.r;
+    const baseC = fromC !== null ? fromC : this.player.moveAnim ? this.player.moveAnim.toC : this.player.c;
     const out = [];
     for (const [dr, dc] of KING_DELTAS) {
       const nr = baseR + dr;
       const nc = baseC + dc;
       if (inBounds(nr, nc)) out.push({ r: nr, c: nc });
     }
+    // Unlocked 2-square orthogonal jumps (Zancada Real)
+    if (this.player.orthoRange >= 2) {
+      for (const [dr, dc] of ORTHO_DIRS) {
+        const nr = baseR + dr * 2;
+        const nc = baseC + dc * 2;
+        if (inBounds(nr, nc)) out.push({ r: nr, c: nc });
+      }
+    }
+    // Unlocked 2-square diagonal jumps (Corte Diagonal)
+    if (this.player.diagRange >= 2) {
+      for (const [dr, dc] of DIAG_DIRS) {
+        const nr = baseR + dr * 2;
+        const nc = baseC + dc * 2;
+        if (inBounds(nr, nc)) out.push({ r: nr, c: nc });
+      }
+    }
     return out;
   }
 
+  _isTargetReachableFrom(refR, refC, toR, toC) {
+    if (!inBounds(toR, toC) || (refR === toR && refC === toC)) return false;
+    const dr = Math.abs(toR - refR);
+    const dc = Math.abs(toC - refC);
+    if (Math.max(dr, dc) === 1) return true;
+    if (this.player?.orthoRange >= 2 && ((dr === 2 && dc === 0) || (dr === 0 && dc === 2))) {
+      return true;
+    }
+    if (this.player?.diagRange >= 2 && dr === 2 && dc === 2) {
+      return true;
+    }
+    return false;
+  }
+
   isValidPlayerTarget(r, c) {
-    if (!this.player || !inBounds(r, c)) return false;
-    const dr = Math.abs(r - this.player.r);
-    const dc = Math.abs(c - this.player.c);
-    return Math.max(dr, dc) === 1;
+    if (!this.player) return false;
+    return this._isTargetReachableFrom(this.player.r, this.player.c, r, c);
   }
 
   canPlayerActNow() {
@@ -288,11 +320,10 @@ export class RpgEngine {
     if (this.status !== 'playing' || !this.player) return false;
     const p = this.player;
 
-    // Allow selecting a target adjacent to either current square or landing square if mid-move
+    // Allow selecting a target reachable from either current square or landing square if mid-move
     const refR = p.moveAnim ? p.moveAnim.toR : p.r;
     const refC = p.moveAnim ? p.moveAnim.toC : p.c;
-    const dist = Math.max(Math.abs(toR - refR), Math.abs(toC - refC));
-    if (!inBounds(toR, toC) || dist !== 1) {
+    if (!this._isTargetReachableFrom(refR, refC, toR, toC)) {
       return false;
     }
 
@@ -399,7 +430,7 @@ export class RpgEngine {
         return;
       }
       if (hitKind === 'body') {
-        // Exposed Boss cell: deal ATK (Boss is immune to Knockback & Stagger), player lands cleanly for combos
+        // Exposed Boss cell: deal ATK; if player unlocked Rompe-Titanes (bossStagger), push & stagger Boss!
         this.boss.hp = Math.max(0, this.boss.hp - p.atk);
         this.boss.hitFlashTimer = 0.2;
         p.r = toR;
@@ -412,6 +443,25 @@ export class RpgEngine {
           color: '#fde047',
           duration: 0.65,
         });
+
+        if (p.bossStagger && this.boss.hp > 0) {
+          const pushDr = Math.sign(toR - fromR);
+          const pushDc = Math.sign(toC - fromC);
+          const kbPush = Math.min(1.0, 0.45 + p.knockback * 0.15);
+          this.boss.x = Math.max(0, Math.min(8 - this.boss.width, this.boss.x + pushDc * kbPush));
+          this.boss.y = Math.max(0, Math.min(8 - this.boss.height, this.boss.y + pushDr * kbPush));
+          if (this.boss.phase === 'roam') {
+            this.boss.phaseTimer = Math.min(4.0, this.boss.phaseTimer + 0.45);
+          }
+          this._addEffect('floating_text', {
+            r: Math.max(0, toR - 1),
+            c: toC,
+            text: '¡STAGGER!',
+            color: '#f97316',
+            duration: 0.65,
+          });
+        }
+
         this.onEvent({ type: 'bossHit', boss: this.boss, dmg: p.atk, r: toR, c: toC });
 
         if (this.boss.hp <= 0) {
@@ -435,8 +485,8 @@ export class RpgEngine {
       p.r = toR;
       p.c = toC;
 
-      // Frozen tile slip: slides player 1 extra square in movement direction if free & in bounds
-      if (this.frozenTiles.has(`${toR},${toC}`)) {
+      // Frozen tile slip: slides player 1 extra square unless immune (Escudo Glacial)
+      if (!p.iceImmune && this.frozenTiles.has(`${toR},${toC}`)) {
         const dr = Math.sign(toR - fromR);
         const dc = Math.sign(toC - fromC);
         const sr = toR + dr;

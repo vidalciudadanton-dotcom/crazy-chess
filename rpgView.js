@@ -14,14 +14,26 @@ import {
   RPG_ARENA_PRESETS,
   RPG_BIOME_LIST,
   RPG_ENEMY_LIST,
+  RPG_EQUIPMENT_SLOTS,
   RPG_LEVELS,
+  RPG_SHOP_ITEMS,
+  RPG_UPGRADE_NODES,
+  buyRpgShopItem,
+  buyRpgUpgrade,
+  canBuyUpgradeNode,
   claimLevelVictory,
   computeLevelRewards,
+  computeRpgPlayerStats,
+  equipRpgItem,
+  getHighestUnlockedBiomeIndex,
   getRpgBiomeDef,
   getRpgLevelDef,
+  getRpgShopItem,
+  getUpgradeNodeCost,
   loadRpgSave,
   resetRpgSave,
   saveRpgSave,
+  unequipRpgSlot,
 } from './rpgData.js';
 import { RpgEngine } from './rpgEngine.js';
 import { soundEngine } from './soundEngine.js';
@@ -50,6 +62,8 @@ export class RpgView {
 
     this.save = loadRpgSave();
     this.activeHubTab = 'world'; // 'world' | 'inventory' | 'upgrades' | 'shop'
+    this.selectedUpgradeId = 'atk_1';
+    this.treeZoom = 1.0;
     this.lastVictoryReward = null;
     this._rewardClaimedForRun = false;
 
@@ -112,6 +126,317 @@ export class RpgView {
 
     if (this.activeHubTab === 'world') {
       this._renderWorldTab();
+    } else if (this.activeHubTab === 'inventory') {
+      this._renderInventoryTab();
+    } else if (this.activeHubTab === 'upgrades') {
+      this._renderUpgradesTab();
+    } else if (this.activeHubTab === 'shop') {
+      this._renderShopTab();
+    }
+  }
+
+  _renderInventoryTab() {
+    const root = document.getElementById('rpg-inventory-root');
+    if (!root) return;
+    const s = this.save;
+    const stats = computeRpgPlayerStats(s);
+
+    const rangeLabel =
+      stats.orthoRange >= 2 && stats.diagRange >= 2
+        ? '2× Recta y Diag.'
+        : stats.orthoRange >= 2
+          ? '2× Recta + 1× Diag.'
+          : '1× (8 dirs)';
+
+    root.className = 'rpg-inv-layout';
+    root.innerHTML = '';
+
+    // 1. Live Hero Stats Summary Card
+    const statsCard = document.createElement('div');
+    statsCard.className = 'rpg-hud-card';
+    statsCard.innerHTML =
+      `<span class="field-label">Estadísticas Finales en Combate (Base + Árbol + Equipo)</span>` +
+      `<div class="rpg-live-stats-grid">` +
+      `<div class="rpg-stat-pill"><span>❤️ HP</span><strong>${stats.maxHp}</strong></div>` +
+      `<div class="rpg-stat-pill"><span>⚔️ ATK</span><strong>${stats.atk}</strong></div>` +
+      `<div class="rpg-stat-pill"><span>⏱ Cooldown</span><strong>${stats.cooldownSec.toFixed(2)}s</strong></div>` +
+      `<div class="rpg-stat-pill"><span>⛓️ Combo</span><strong>${stats.comboCharges} (${stats.comboWindowSec.toFixed(1)}s)</strong></div>` +
+      `<div class="rpg-stat-pill"><span>💨 Knockback</span><strong>${stats.knockback}</strong></div>` +
+      `<div class="rpg-stat-pill"><span>🧭 Alcance</span><strong>${rangeLabel}</strong></div>` +
+      `<div class="rpg-stat-pill"><span>💥 Boss Stagger</span><strong>${stats.bossStagger ? 'SÍ' : 'No'}</strong></div>` +
+      `<div class="rpg-stat-pill"><span>🧊 Anti-Hielo</span><strong>${stats.iceImmune ? 'SÍ' : 'No'}</strong></div>` +
+      `</div>`;
+    root.appendChild(statsCard);
+
+    // 2. 4 Equipped Slots (Arma, Armadura, Anillo, Reliquia)
+    const slotsCard = document.createElement('div');
+    slotsCard.className = 'rpg-hud-card';
+    const slotsHead = document.createElement('span');
+    slotsHead.className = 'field-label';
+    slotsHead.textContent = 'Ranuras Equipadas';
+    slotsCard.appendChild(slotsHead);
+
+    const slotsGrid = document.createElement('div');
+    slotsGrid.className = 'rpg-slots-grid';
+    for (const slot of RPG_EQUIPMENT_SLOTS) {
+      const itemId = s.equipment?.[slot.id];
+      const item = itemId ? getRpgShopItem(itemId) : null;
+      const box = document.createElement('div');
+      box.className = `rpg-slot-card ${item ? 'is-filled' : 'is-empty'}`;
+      box.innerHTML =
+        `<div class="rpg-slot-top"><span>${slot.icon} ${slot.label}</span></div>` +
+        (item
+          ? `<strong>${item.icon} ${item.name}</strong><span class="rpg-item-stat">${item.summary}</span>`
+          : `<strong>Vacío</strong><span class="rpg-item-stat">Compra equipo en Shop</span>`);
+      if (item) {
+        const unBtn = document.createElement('button');
+        unBtn.type = 'button';
+        unBtn.className = 'btn btn-ghost btn-sm';
+        unBtn.textContent = 'Quitar';
+        unBtn.addEventListener('click', () => {
+          soundEngine.playClick();
+          unequipRpgSlot(s, slot.id);
+          this.renderHub();
+        });
+        box.appendChild(unBtn);
+      }
+      slotsGrid.appendChild(box);
+    }
+    slotsCard.appendChild(slotsGrid);
+    root.appendChild(slotsCard);
+
+    // 3. Owned Items Backpack
+    const bagCard = document.createElement('div');
+    bagCard.className = 'rpg-hud-card';
+    const bagHead = document.createElement('span');
+    bagHead.className = 'field-label';
+    bagHead.textContent = `Mochila (${s.ownedItems.length} objetos adquiridos)`;
+    bagCard.appendChild(bagHead);
+
+    if (s.ownedItems.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'rpg-tip-text';
+      empty.textContent = 'Aún no tienes objetos. Supera niveles en World para ganar Oro y visita la Shop.';
+      bagCard.appendChild(empty);
+    } else {
+      const bagGrid = document.createElement('div');
+      bagGrid.className = 'rpg-items-grid';
+      for (const id of s.ownedItems) {
+        const item = getRpgShopItem(id);
+        if (!item) continue;
+        const isEq = s.equipment?.[item.slot] === item.id;
+        const slotMeta = RPG_EQUIPMENT_SLOTS.find((sl) => sl.id === item.slot);
+        const card = document.createElement('div');
+        card.className = `rpg-item-card ${isEq ? 'is-equipped' : ''}`;
+        card.innerHTML =
+          `<div class="rpg-item-head"><span class="rpg-item-slot-tag">${slotMeta?.icon || ''} ${slotMeta?.label || item.slot}</span><span class="rpg-biome-badge">Bioma ${item.biomeIndex}</span></div>` +
+          `<strong>${item.icon} ${item.name}</strong>` +
+          `<span class="rpg-item-stat">${item.summary}</span>`;
+        const actBtn = document.createElement('button');
+        actBtn.type = 'button';
+        actBtn.className = `btn btn-sm ${isEq ? 'btn-ghost' : 'btn-secondary'}`;
+        actBtn.textContent = isEq ? '✓ Equipado' : 'Equipar';
+        actBtn.disabled = isEq;
+        actBtn.addEventListener('click', () => {
+          soundEngine.playClick();
+          equipRpgItem(s, item.id);
+          this.renderHub();
+        });
+        card.appendChild(actBtn);
+        bagGrid.appendChild(card);
+      }
+      bagCard.appendChild(bagGrid);
+    }
+    root.appendChild(bagCard);
+  }
+
+  _renderUpgradesTab() {
+    const root = document.getElementById('rpg-upgrades-root');
+    if (!root) return;
+    const s = this.save;
+    const selectedNode =
+      RPG_UPGRADE_NODES.find((n) => n.id === this.selectedUpgradeId) || RPG_UPGRADE_NODES[1];
+
+    root.className = 'rpg-upgrades-layout';
+    root.innerHTML = '';
+
+    // 1. Scrollable / Zoomable Radial Tree Viewport
+    const treeCard = document.createElement('div');
+    treeCard.className = 'rpg-hud-card rpg-tree-card';
+
+    const toolbar = document.createElement('div');
+    toolbar.className = 'rpg-tree-toolbar';
+    toolbar.innerHTML =
+      `<span class="field-label">Árbol Radial (3 Ramas · Toca un nodo para inspeccionar)</span>` +
+      `<div class="rpg-zoom-controls">` +
+      `<button id="btn-rpg-zoom-out" class="btn btn-ghost btn-sm" type="button">−</button>` +
+      `<span class="rpg-zoom-label">${Math.round(this.treeZoom * 100)}%</span>` +
+      `<button id="btn-rpg-zoom-in" class="btn btn-ghost btn-sm" type="button">+</button>` +
+      `</div>`;
+    treeCard.appendChild(toolbar);
+
+    const viewport = document.createElement('div');
+    viewport.className = 'rpg-tree-viewport';
+
+    const canvas = document.createElement('div');
+    canvas.className = 'rpg-tree-canvas';
+    canvas.style.transform = `scale(${this.treeZoom})`;
+
+    // SVG connecting lines from parent -> child
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'rpg-tree-lines');
+    svg.setAttribute('viewBox', '0 0 100 100');
+    svg.setAttribute('preserveAspectRatio', 'none');
+    const lineParts = [];
+    for (const node of RPG_UPGRADE_NODES) {
+      if (!node.requires) continue;
+      const parent = RPG_UPGRADE_NODES.find((n) => n.id === node.requires);
+      if (!parent) continue;
+      const owned = (Number(s.upgrades?.[node.id]) || 0) > 0;
+      const parentOwned = (Number(s.upgrades?.[parent.id]) || 0) > 0;
+      const stroke = owned ? '#84cc16' : parentOwned ? '#38bdf8' : 'rgba(148, 163, 184, 0.32)';
+      lineParts.push(
+        `<line x1="${parent.x}" y1="${parent.y}" x2="${node.x}" y2="${node.y}" stroke="${stroke}" stroke-width="${owned ? 0.9 : 0.6}" stroke-linecap="round" />`
+      );
+    }
+    svg.innerHTML = lineParts.join('');
+    canvas.appendChild(svg);
+
+    // Interactive radial nodes
+    for (const node of RPG_UPGRADE_NODES) {
+      const rank = Number(s.upgrades?.[node.id]) || 0;
+      const isMax = rank >= node.maxRank;
+      const check = canBuyUpgradeNode(s, node);
+      const isSelected = node.id === selectedNode.id;
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `rpg-tree-node is-${node.branch} ${isMax ? 'is-max' : check.ok ? 'is-available' : 'is-locked'} ${isSelected ? 'is-selected' : ''}`;
+      btn.style.left = `${node.x}%`;
+      btn.style.top = `${node.y}%`;
+      btn.title = `${node.name} (${rank}/${node.maxRank})`;
+      btn.innerHTML =
+        `<span class="rpg-node-icon">${node.icon}</span>` +
+        `<span class="rpg-node-rank">${rank}/${node.maxRank}</span>`;
+      btn.addEventListener('click', () => {
+        soundEngine.playClick();
+        this.selectedUpgradeId = node.id;
+        this._renderUpgradesTab();
+      });
+      canvas.appendChild(btn);
+    }
+
+    viewport.appendChild(canvas);
+    treeCard.appendChild(viewport);
+    root.appendChild(treeCard);
+
+    // 2. Selected Node Inspector & Purchase Card
+    const curRank = Number(s.upgrades?.[selectedNode.id]) || 0;
+    const isMax = curRank >= selectedNode.maxRank;
+    const check = canBuyUpgradeNode(s, selectedNode);
+    const nextCost = getUpgradeNodeCost(selectedNode, curRank);
+
+    const inspector = document.createElement('div');
+    inspector.className = 'rpg-hud-card rpg-node-inspector';
+    inspector.innerHTML =
+      `<div class="rpg-item-head"><span class="rpg-item-slot-tag">${selectedNode.icon} ${selectedNode.branch.toUpperCase()}</span><span class="rpg-biome-badge">Rango ${curRank}/${selectedNode.maxRank}</span></div>` +
+      `<h3>${selectedNode.name}</h3>` +
+      `<p class="rpg-tip-text">${selectedNode.desc}</p>`;
+
+    const buyBtn = document.createElement('button');
+    buyBtn.type = 'button';
+    buyBtn.className = `btn ${check.ok ? 'btn-crazy' : 'btn-secondary'}`;
+    buyBtn.disabled = !check.ok;
+    buyBtn.textContent = isMax
+      ? '✓ Nivel Máximo Alcanzado'
+      : check.ok
+        ? `✨ Mejorar (${nextCost} Skill Coins)`
+        : `${check.reason} (${nextCost} ✨)`;
+    buyBtn.addEventListener('click', () => {
+      const res = buyRpgUpgrade(s, selectedNode.id);
+      if (res.ok) {
+        soundEngine.playRpgVictory();
+        this.renderHub();
+      }
+    });
+    inspector.appendChild(buyBtn);
+    root.appendChild(inspector);
+
+    // Wire Zoom buttons
+    document.getElementById('btn-rpg-zoom-out')?.addEventListener('click', () => {
+      this.treeZoom = Math.max(0.75, Number((this.treeZoom - 0.15).toFixed(2)));
+      this._renderUpgradesTab();
+    });
+    document.getElementById('btn-rpg-zoom-in')?.addEventListener('click', () => {
+      this.treeZoom = Math.min(1.45, Number((this.treeZoom + 0.15).toFixed(2)));
+      this._renderUpgradesTab();
+    });
+  }
+
+  _renderShopTab() {
+    const root = document.getElementById('rpg-shop-root');
+    if (!root) return;
+    const s = this.save;
+    const maxBiome = getHighestUnlockedBiomeIndex(s);
+
+    root.className = 'rpg-shop-layout';
+    root.innerHTML = '';
+
+    for (const biome of RPG_BIOME_LIST) {
+      const unlocked = biome.index <= maxBiome;
+      const section = document.createElement('div');
+      section.className = `rpg-hud-card ${!unlocked ? 'is-shop-locked' : ''}`;
+
+      const head = document.createElement('div');
+      head.className = 'rpg-world-levels-head';
+      head.innerHTML =
+        `<span class="field-label">${biome.icon} Tienda · Bioma ${biome.index}: ${biome.name}</span>` +
+        `<span class="rpg-biome-badge">${unlocked ? 'Desbloqueada' : `🔒 Supera el Bioma ${biome.index - 1}`}</span>`;
+      section.appendChild(head);
+
+      const grid = document.createElement('div');
+      grid.className = 'rpg-items-grid';
+      const items = RPG_SHOP_ITEMS.filter((it) => it.biomeIndex === biome.index);
+      for (const item of items) {
+        const owned = s.ownedItems.includes(item.id);
+        const canAfford = s.gold >= item.price;
+        const slotMeta = RPG_EQUIPMENT_SLOTS.find((sl) => sl.id === item.slot);
+        const card = document.createElement('div');
+        card.className = `rpg-item-card ${owned ? 'is-equipped' : ''}`;
+        card.innerHTML =
+          `<div class="rpg-item-head"><span class="rpg-item-slot-tag">${slotMeta?.icon || ''} ${slotMeta?.label || item.slot}</span><span class="rpg-level-reward">🪙 ${item.price}</span></div>` +
+          `<strong>${item.icon} ${item.name}</strong>` +
+          `<span class="rpg-item-stat">${item.summary}</span>`;
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `btn btn-sm ${owned ? 'btn-ghost' : unlocked && canAfford ? 'btn-crazy' : 'btn-secondary'}`;
+        if (owned) {
+          btn.textContent = '✓ Adquirido · Ver en Inventario';
+          btn.addEventListener('click', () => {
+            soundEngine.playClick();
+            this.setHubTab('inventory');
+          });
+        } else if (!unlocked) {
+          btn.textContent = `🔒 Bioma ${biome.index}`;
+          btn.disabled = true;
+        } else {
+          btn.textContent = canAfford ? `Comprar (🪙 ${item.price})` : `Falta Oro (🪙 ${item.price})`;
+          btn.disabled = !canAfford;
+          btn.addEventListener('click', () => {
+            const res = buyRpgShopItem(s, item.id);
+            if (res.ok) {
+              soundEngine.playRpgVictory();
+              this.renderHub();
+            }
+          });
+        }
+        card.appendChild(btn);
+        grid.appendChild(card);
+      }
+
+      section.appendChild(grid);
+      root.appendChild(section);
     }
   }
 
@@ -186,8 +511,10 @@ export class RpgView {
     this.lastVictoryReward = null;
     this._rewardClaimedForRun = false;
 
+    const computedStats = computeRpgPlayerStats(this.save);
     this.engine = new RpgEngine({
       levelNumber,
+      playerStats: computedStats,
       onEvent: (evt) => this._handleEngineEvent(evt),
     });
 
@@ -279,7 +606,8 @@ export class RpgView {
     this._rewardClaimedForRun = false;
     this.activePieceStyle = this.getPieceStyle();
     if (!arenaId && this.engine.currentLevel) {
-      this.engine.loadLevel(this.engine.currentLevel.level);
+      this.save = loadRpgSave();
+      this.engine.loadLevel(this.engine.currentLevel.level, computeRpgPlayerStats(this.save));
     } else {
       const targetArena = arenaId || this.engine.arenaId;
       this.engine.loadArena(targetArena);
