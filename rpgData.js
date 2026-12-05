@@ -2618,11 +2618,11 @@ export const RPG_SPELLS = [
     unlockBiomeIndex: 2,
     coreCost: 2,
     cooldownSec: 7.0,
-    atkMult: 1.25,
+    atkMult: 2.0,
     targetMode: 'line_dir',
     color: '#a855f7',
     castSummary: 'Objetivo: cualquier casilla en línea (8 dirs) · Corte hasta el borde',
-    desc: 'Pulsa cualquier casilla en línea recta (ortogonal o diagonal) desde tu posición para proyectar un corte hasta el borde del tablero con 125 % de tu ATK.',
+    desc: 'Pulsa cualquier casilla en línea recta (ortogonal o diagonal) desde tu posición para proyectar un corte hasta el borde del tablero con 200 % de tu ATK.',
   },
   {
     id: 'frost_lance',
