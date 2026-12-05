@@ -86,9 +86,10 @@ export const RPG_ENEMIES = {
     cadenceSec: 3.0,
     telegraphSec: 0.65,
     travelSec: 0.2,
+    knockbackImmune: true,
     pattern: 'king_1',
     telegraphStyle: 'superpawn',
-    summary: '3 HP · 1 paso en 8 direcciones · cada 3.0 s',
+    summary: '3 HP · 1 paso en 8 direcciones · Inamovible (inmune al Knockback) · cada 3.0 s',
   },
   wandering_griffin: {
     id: 'wandering_griffin',
@@ -986,21 +987,49 @@ export const RPG_UPGRADE_NODES = [
     branch: 'power',
     icon: '⚔️',
     x: 20,
-    y: 34,
+    y: 36,
     requires: 'step_tempo',
     maxRank: 1,
     baseCost: 6,
     costStep: 0,
     effect: { atk: 1 },
-    desc: '+1 ATK permanente (mejora de daño muy escasa y valiosa).',
+    desc: '+1 ATK permanente (mejora ofensiva inicial del Bioma 1).',
+  },
+  {
+    id: 'atk_2',
+    name: 'Acero Templado',
+    branch: 'power',
+    icon: '🗡️',
+    x: 10,
+    y: 24,
+    requires: 'atk_1',
+    maxRank: 2,
+    baseCost: 6,
+    costStep: 3,
+    effect: { atk: 1 },
+    desc: '+1 ATK permanente por rango para el midgame (Bioma 2).',
+  },
+  {
+    id: 'atk_3',
+    name: 'Furia Soberana',
+    branch: 'power',
+    icon: '👑',
+    x: 10,
+    y: 9,
+    requires: 'atk_2',
+    maxRank: 2,
+    baseCost: 10,
+    costStep: 4,
+    effect: { atk: 2 },
+    desc: '+2 ATK permanentes por rango para el lategame (Bioma 3).',
   },
   {
     id: 'tempo_edge',
     name: 'Ritmo de Combate',
     branch: 'power',
     icon: '🔥',
-    x: 33,
-    y: 18,
+    x: 35,
+    y: 24,
     requires: 'atk_1',
     maxRank: 2,
     baseCost: 4,
@@ -1013,8 +1042,8 @@ export const RPG_UPGRADE_NODES = [
     name: 'Maestría de Combo',
     branch: 'power',
     icon: '💥',
-    x: 16,
-    y: 12,
+    x: 26,
+    y: 10,
     requires: 'tempo_edge',
     maxRank: 1,
     baseCost: 8,
@@ -1156,7 +1185,9 @@ export function buyRpgUpgrade(save, nodeId) {
 
 /* ==========================================================================
    Dynamic Biome Shop (Gold) — 4 Equipment Slots: Weapon, Armor, Ring, Relic
-   Relic Combo Scaling Tier: +1 every 2 Biomes (B1: +1, B3: +2, B5: +3, B7: +4, B9: +5)
+   Relic Combo Scaling Tier (+1 every 2 Biomes; intermediate Biomes keep same
+   Combo Charges with upgraded secondary stats & unique passives):
+   B1: +1 | B2: +1+ | B3: +2 | B4: +2+ | B5: +3 | B6: +3+ | B7: +4 | B8: +4+ | B9: +5 | B10: +5+
    ========================================================================== */
 
 export const RPG_EQUIPMENT_SLOTS = [
@@ -1209,7 +1240,7 @@ export const RPG_SHOP_ITEMS = [
     summary: '+1 Carga Combo · +0.25 s Ventana · Saltos más ágiles',
   },
 
-  // Bioma 2: Desierto
+  // Bioma 2: Desierto (Midgame ATK scaling + Intermediate Relic keeping +1 Combo with superior secondaries)
   {
     id: 'desert_khopesh',
     name: 'Khopesh de Arena',
@@ -1217,8 +1248,8 @@ export const RPG_SHOP_ITEMS = [
     biomeIndex: 2,
     price: 140,
     icon: '⚔️',
-    stats: { atk: 1 },
-    summary: '+1 ATK',
+    stats: { atk: 2 },
+    summary: '+2 ATK',
   },
   {
     id: 'desert_cuirass',
@@ -1235,23 +1266,29 @@ export const RPG_SHOP_ITEMS = [
     name: 'Anillo Solar',
     slot: 'ring',
     biomeIndex: 2,
-    price: 150,
+    price: 155,
     icon: '☀️',
-    stats: { comboWindowDelta: 0.25 },
-    summary: '+0.25 s Ventana Combo',
+    stats: { atk: 1, comboWindowDelta: 0.25 },
+    summary: '+1 ATK · +0.25 s Ventana Combo',
   },
   {
     id: 'desert_relic',
-    name: 'Reloj del Péndulo',
+    name: 'Amuleto del Espejismo',
     slot: 'relic',
     biomeIndex: 2,
-    price: 190,
+    price: 200,
     icon: '⏳',
-    stats: { cooldownDelta: -0.08, comboWindowDelta: 0.15 },
-    summary: '-0.08 s Cooldown · +0.15 s Ventana',
+    stats: {
+      comboCharges: 1,
+      comboWindowDelta: 0.4,
+      cooldownDelta: -0.08,
+      comboMicroPauseDelta: -0.04,
+      comboFinishCdRefundSec: 0.15,
+    },
+    summary: '+1 Carga Combo · +0.40 s Ventana · -0.08 s CD · -0.15 s CD tras combo 2+',
   },
 
-  // Bioma 3: Nieve / Tundra
+  // Bioma 3: Nieve / Tundra (Lategame ATK scaling + Tier-2 Combo Relic)
   {
     id: 'snow_greatsword',
     name: 'Mandoble de Avalancha',
@@ -1259,8 +1296,8 @@ export const RPG_SHOP_ITEMS = [
     biomeIndex: 3,
     price: 340,
     icon: '❄️',
-    stats: { atk: 1, cooldownDelta: -0.05 },
-    summary: '+1 ATK · -0.05 s Cooldown',
+    stats: { atk: 4, cooldownDelta: -0.05 },
+    summary: '+4 ATK · -0.05 s Cooldown',
   },
   {
     id: 'snow_aegis',
@@ -1279,8 +1316,8 @@ export const RPG_SHOP_ITEMS = [
     biomeIndex: 3,
     price: 360,
     icon: '💎',
-    stats: { cooldownDelta: -0.06, comboWindowDelta: 0.25 },
-    summary: '-0.06 s Cooldown · +0.25 s Ventana Combo',
+    stats: { atk: 2, cooldownDelta: -0.06, comboWindowDelta: 0.25 },
+    summary: '+2 ATK · -0.06 s Cooldown · +0.25 s Ventana Combo',
   },
   {
     id: 'snow_relic',
@@ -1289,8 +1326,14 @@ export const RPG_SHOP_ITEMS = [
     biomeIndex: 3,
     price: 450,
     icon: '❄️',
-    stats: { comboCharges: 2, relicFrostCombo: true, comboFinishCdRefundSec: 0.25 },
-    summary: '+2 Cargas Combo · Golpes en combo escarchan · -0.25 s CD tras combo 2+',
+    stats: {
+      comboCharges: 2,
+      comboWindowDelta: 0.3,
+      comboMicroPauseDelta: -0.04,
+      relicFrostCombo: true,
+      comboFinishCdRefundSec: 0.25,
+    },
+    summary: '+2 Cargas Combo · +0.30 s Ventana · Golpes en combo escarchan · -0.25 s CD tras combo 2+',
   },
 ];
 
@@ -1387,9 +1430,9 @@ export function computeRpgPlayerStats(save) {
     if (item) applyBonus(item.stats, 1);
   }
 
-  // Strict tactical caps: absolute max 2 HP, tight max 3 ATK, fixed 1 Knockback, scalable Combo Charges (Tree + Relics)
+  // Strict tactical caps: absolute max 2 HP, scalable mid/late ATK, fixed 1 Knockback, scalable Combo Charges (Tree + Relics)
   out.maxHp = Math.max(1, Math.min(2, Math.round(out.maxHp)));
-  out.atk = Math.max(1, Math.min(3, Math.round(out.atk)));
+  out.atk = Math.max(1, Math.min(30, Math.round(out.atk)));
   out.knockback = 1;
   out.comboCharges = Math.max(1, Math.min(8, Math.round(out.comboCharges)));
   out.cooldownSec = Number(Math.max(0.25, out.cooldownSec).toFixed(2));

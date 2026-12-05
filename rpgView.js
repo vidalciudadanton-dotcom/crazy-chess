@@ -842,6 +842,14 @@ export class RpgView {
     hpWrap.className = 'rpg-hp-pips';
     el.appendChild(hpWrap);
 
+    if (enemy.knockbackImmune) {
+      const shieldTag = document.createElement('span');
+      shieldTag.className = 'rpg-kb-shield-tag';
+      shieldTag.textContent = '🛡';
+      shieldTag.title = 'Inamovible · Inmune al Knockback';
+      el.appendChild(shieldTag);
+    }
+
     this.entitiesLayer.appendChild(el);
     node = { rootEl: el, hpWrapEl: hpWrap, lastHp: -1 };
     this.entityNodes.set(enemy.uid, node);

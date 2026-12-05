@@ -197,6 +197,7 @@ export class RpgEngine {
         travelSec: def.travelSec,
         travelDuration: def.travelSec,
         hitPlayerThisMove: false,
+        knockbackImmune: Boolean(def.knockbackImmune),
         pattern: def.pattern,
         telegraphStyle: def.telegraphStyle,
         griffinStepIndex: 0,
@@ -556,8 +557,8 @@ export class RpgEngine {
       return;
     }
 
-    // Standard Enemy survived! Fixed Knockback = 1 square (clamped to 0..7; Superpawns are movable, Bosses immune)
-    const effectiveKb = 1;
+    // Standard Enemy survived! Fixed Knockback = 1 square (0 for knockback-immune Superpawns; Bosses always immune)
+    const effectiveKb = targetEnemy.knockbackImmune ? 0 : 1;
     const dr = Math.sign(toR - fromR);
     const dc = Math.sign(toC - fromC);
 
@@ -612,16 +613,19 @@ export class RpgEngine {
         toC: destC,
       });
     } else {
-      // Blocked by board edge, another enemy, or ice block: player safely rebounds to origin
+      // Blocked by board edge, another enemy, ice block, or knockback-immune Superpawn: player safely rebounds to origin
       if (applyFrostChill && targetEnemy.state !== 'moving') {
         targetEnemy.stateTimer += 0.65;
       }
       p.r = fromR;
       p.c = fromC;
+      const blockedLabel = targetEnemy.knockbackImmune
+        ? (applyFrostChill ? '❄️ ¡Inamovible!' : '¡Inamovible!')
+        : (applyFrostChill ? '❄️ Escarcha!' : '¡Bloqueado!');
       this._addEffect('floating_text', {
         r: toR,
         c: toC,
-        text: applyFrostChill ? '❄️ Escarcha!' : '¡Bloqueado!',
+        text: blockedLabel,
         color: applyFrostChill ? '#7dd3fc' : '#fbbf24',
         duration: 0.65,
       });
