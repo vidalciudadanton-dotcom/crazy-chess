@@ -236,6 +236,7 @@ export class RpgEngine {
         pathSquares: [],
         kbAnim: null,
         hitFlashTimer: 0,
+        stunTimer: 0,
       });
     });
 
@@ -280,6 +281,7 @@ export class RpgEngine {
         strikeApplied: false,
         weaponProgress: 0,
         hitFlashTimer: 0,
+        stunTimer: 0,
       };
     }
   }
@@ -699,14 +701,24 @@ export class RpgEngine {
     const mode = slot.def.targetMode;
     const out = [];
 
-    if (mode === 'adjacent_dir') {
+    if (mode === 'line_dir' || mode === 'adjacent_dir') {
       for (const [dr, dc] of KING_DELTAS) {
-        const nr = p.r + dr;
-        const nc = p.c + dc;
-        if (inBounds(nr, nc)) out.push({ r: nr, c: nc });
+        let nr = p.r + dr;
+        let nc = p.c + dc;
+        while (inBounds(nr, nc)) {
+          out.push({ r: nr, c: nc });
+          nr += dr;
+          nc += dc;
+        }
       }
-    } else if (mode === 'self') {
-      out.push({ r: p.r, c: p.c });
+    } else if (mode === 'self_3x3' || mode === 'self') {
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          const nr = p.r + dr;
+          const nc = p.c + dc;
+          if (inBounds(nr, nc)) out.push({ r: nr, c: nc });
+        }
+      }
     } else if (mode === 'free_range_3') {
       for (let r = Math.max(0, p.r - 3); r <= Math.min(7, p.r + 3); r++) {
         for (let c = Math.max(0, p.c - 3); c <= Math.min(7, p.c + 3); c++) {
@@ -736,7 +748,8 @@ export class RpgEngine {
     if (!inBounds(r, c)) return false;
     if (this._getEnemyAt(r, c)) return false;
     if (this.iceBlocks.some((b) => b.r === r && b.c === c)) return false;
-    if (this.boss && this.boss.hp > 0 && this._getBossCellKindAt(r, c)) return false;
+    // Allow teleporting onto exposed Boss body cells, only block solid Boss shield columns
+    if (this.boss && this.boss.hp > 0 && this._getBossCellKindAt(r, c) === 'shield') return false;
     return true;
   }
 
@@ -763,20 +776,22 @@ export class RpgEngine {
     } else if (def.id === 'dimensional_slash') {
       const dr = targetR - p.r;
       const dc = targetC - p.c;
-      valid = Math.max(Math.abs(dr), Math.abs(dc)) === 1;
+      valid = !(dr === 0 && dc === 0) && (dr === 0 || dc === 0 || Math.abs(dr) === Math.abs(dc));
       if (valid) {
-        let nr = p.r + dr;
-        let nc = p.c + dc;
+        const stepR = Math.sign(dr);
+        const stepC = Math.sign(dc);
+        let nr = p.r + stepR;
+        let nc = p.c + stepC;
         while (inBounds(nr, nc)) {
           affected.push({ r: nr, c: nc });
-          nr += dr;
-          nc += dc;
+          nr += stepR;
+          nc += stepC;
         }
       } else {
         affected.push({ r: targetR, c: targetC });
       }
     } else if (def.id === 'repulse_wave') {
-      valid = targetR === p.r && targetC === p.c;
+      valid = Math.max(Math.abs(targetR - p.r), Math.abs(targetC - p.c)) <= 1;
       for (let dr = -1; dr <= 1; dr++) {
         for (let dc = -1; dc <= 1; dc++) {
           const nr = p.r + dr;
@@ -789,6 +804,11 @@ export class RpgEngine {
       const hasBoss = Boolean(this.boss && this.boss.hp > 0 && this._getBossCellKindAt(targetR, targetC) === 'body');
       valid = hasEnemy || hasBoss;
       affected.push({ r: targetR, c: targetC });
+      for (const [dr, dc] of ORTHO_DIRS) {
+        const nr = targetR + dr;
+        const nc = targetC + dc;
+        if (inBounds(nr, nc)) affected.push({ r: nr, c: nc });
+      }
     } else if (def.id === 'ethereal_step') {
       const dist = Math.max(Math.abs(targetR - p.r), Math.abs(targetC - p.c));
       valid = dist >= 1 && dist <= 3 && this._isSquareFreeForTeleport(targetR, targetC);
@@ -851,6 +871,7 @@ export class RpgEngine {
       p.bufferedTarget = null;
       p.r = targetR;
       p.c = targetC;
+      this._ensurePlayerNotTrapped();
       this._addEffect('floating_text', {
         r: targetR,
         c: targetC,
@@ -860,11 +881,17 @@ export class RpgEngine {
       });
     }
 
-    // Determine damage squares (for repulse_wave & ethereal_step, exclude player's own square)
+    // Determine damage squares (repulse_wave excludes player's own square; ethereal_step keeps landing square if on Boss body)
     const hitSquares =
-      def.id === 'repulse_wave' || def.id === 'ethereal_step'
+      def.id === 'repulse_wave'
         ? preview.affectedSquares.filter((sq) => !(sq.r === p.r && sq.c === p.c))
-        : preview.affectedSquares;
+        : def.id === 'ethereal_step'
+          ? preview.affectedSquares.filter(
+              (sq) =>
+                !(sq.r === targetR && sq.c === targetC) ||
+                (this.boss && this.boss.hp > 0 && this._getBossCellKindAt(sq.r, sq.c) === 'body')
+            )
+          : preview.affectedSquares;
 
     const hitKeys = new Set(hitSquares.map((sq) => `${sq.r},${sq.c}`));
 
@@ -910,38 +937,44 @@ export class RpgEngine {
             color: '#7dd3fc',
             duration: 0.7,
           });
-        } else if (def.id === 'repulse_wave' && !e.knockbackImmune) {
-          const dr = Math.sign(e.r - p.r);
-          const dc = Math.sign(e.c - p.c);
-          const nr = e.r + dr;
-          const nc = e.c + dc;
-          if (
-            inBounds(nr, nc) &&
-            !this._isSquareOccupiedByOtherEnemy(nr, nc, e.uid) &&
-            !this._isSquareReservedByOtherEnemy(nr, nc, e.uid) &&
-            !this.iceBlocks.some((b) => b.r === nr && b.c === nc)
-          ) {
-            e.kbAnim = {
-              fromR: e.r,
-              fromC: e.c,
-              toR: nr,
-              toC: nc,
-              elapsed: 0,
-              duration: 0.16,
-            };
-            e.r = nr;
-            e.c = nc;
-            e.state = 'idle';
-            e.stateTimer = Math.max(0.65, e.cadenceSec * 0.5);
-            e.pathSquares = [];
-            this._addEffect('floating_text', {
-              r: nr,
-              c: nc,
-              text: 'KB!',
-              color: '#38bdf8',
-              duration: 0.55,
-            });
+        } else if (def.id === 'repulse_wave') {
+          // 1.0s Stun on all enemies hit (including knockback-immune Superpawns)
+          e.stunTimer = Math.max(e.stunTimer || 0, 1.0);
+          let kbApplied = false;
+          if (!e.knockbackImmune) {
+            const dr = Math.sign(e.r - p.r);
+            const dc = Math.sign(e.c - p.c);
+            const nr = e.r + dr;
+            const nc = e.c + dc;
+            if (
+              inBounds(nr, nc) &&
+              !this._isSquareOccupiedByOtherEnemy(nr, nc, e.uid) &&
+              !this._isSquareReservedByOtherEnemy(nr, nc, e.uid) &&
+              !this.iceBlocks.some((b) => b.r === nr && b.c === nc)
+            ) {
+              e.kbAnim = {
+                fromR: e.r,
+                fromC: e.c,
+                toR: nr,
+                toC: nc,
+                elapsed: 0,
+                duration: 0.16,
+              };
+              e.r = nr;
+              e.c = nc;
+              e.state = 'idle';
+              e.stateTimer = Math.max(0.65, e.cadenceSec * 0.5);
+              e.pathSquares = [];
+              kbApplied = true;
+            }
           }
+          this._addEffect('floating_text', {
+            r: e.r,
+            c: e.c,
+            text: kbApplied ? '💫 KB + Stun!' : '💫 Stun 1s!',
+            color: '#fde047',
+            duration: 0.72,
+          });
         }
       }
     }
@@ -966,6 +999,16 @@ export class RpgEngine {
         });
         if (def.id === 'frost_lance' && this.boss.phase === 'roam') {
           this.boss.phaseTimer += 0.8;
+        }
+        if (def.id === 'repulse_wave' && this.boss.hp > 0) {
+          this.boss.stunTimer = Math.max(this.boss.stunTimer || 0, 1.0);
+          this._addEffect('floating_text', {
+            r: anchor.r,
+            c: anchor.c,
+            text: '💫 Stun 1s!',
+            color: '#fde047',
+            duration: 0.75,
+          });
         }
         this.onEvent({ type: 'bossHit', boss: this.boss, dmg: totalBossDmg, r: anchor.r, c: anchor.c });
 
@@ -1072,6 +1115,12 @@ export class RpgEngine {
         if (e.kbAnim.elapsed >= e.kbAnim.duration) {
           e.kbAnim = null;
         }
+      }
+
+      // 1.0s Stun from Onda Repulsora: freezes idle & telegraph timers cleanly
+      if (e.stunTimer > 0) {
+        e.stunTimer = Math.max(0, e.stunTimer - dt);
+        if (e.state !== 'moving') continue;
       }
 
       e.stateTimer -= dt;
@@ -1461,6 +1510,12 @@ export class RpgEngine {
 
     if (b.hitFlashTimer > 0) {
       b.hitFlashTimer = Math.max(0, b.hitFlashTimer - dt);
+    }
+
+    // 1.0s Stun from Onda Repulsora: pauses Boss roam/warn/execute timers cleanly without breaking '!' warnings
+    if (b.stunTimer > 0) {
+      b.stunTimer = Math.max(0, b.stunTimer - dt);
+      return;
     }
 
     b.phaseTimer -= dt;

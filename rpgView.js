@@ -1082,8 +1082,8 @@ export class RpgView {
     this.aimingSpellSlot = slotIndex;
     this._touchAiming = false;
     const slot = this.engine.spellSlots[slotIndex];
-    // For self-cast spells (Onda Repulsora), immediately preview around the player
-    if (slot?.def?.targetMode === 'self' && this.engine.player) {
+    // For self_3x3 spells (Onda Repulsora), immediately preview the 3x3 around the player
+    if ((slot?.def?.targetMode === 'self_3x3' || slot?.def?.targetMode === 'self') && this.engine.player) {
       this.hoverSquare = { r: this.engine.player.r, c: this.engine.player.c };
     } else {
       this.hoverSquare = null;
@@ -1180,7 +1180,7 @@ export class RpgView {
     if (this._touchAiming) return;
     if (this.aimingSpellSlot !== null) {
       const slot = this.engine?.spellSlots?.[this.aimingSpellSlot];
-      if (slot?.def?.targetMode === 'self' && this.engine?.player) {
+      if ((slot?.def?.targetMode === 'self_3x3' || slot?.def?.targetMode === 'self') && this.engine?.player) {
         this.hoverSquare = { r: this.engine.player.r, c: this.engine.player.c };
       } else {
         this.hoverSquare = null;
@@ -1471,7 +1471,9 @@ export class RpgView {
       const activeSlot = this.engine.spellSlots[this.aimingSpellSlot];
       const aimSq =
         this.hoverSquare ||
-        (activeSlot?.def?.targetMode === 'self' ? { r: p.r, c: p.c } : null);
+        (activeSlot?.def?.targetMode === 'self_3x3' || activeSlot?.def?.targetMode === 'self'
+          ? { r: p.r, c: p.c }
+          : null);
 
       if (aimSq) {
         const preview = this.engine.getSpellPreview(this.aimingSpellSlot, aimSq.r, aimSq.c);
@@ -1617,6 +1619,33 @@ export class RpgView {
           `<path d="M ${tx} ${ty - 26} L ${tx + 22} ${ty + 14} L ${tx} ${ty + 4} L ${tx - 22} ${ty + 14} Z" fill="rgba(192, 132, 252, 0.55)" stroke="#f43f5e" stroke-width="4" />`
         );
       }
+    }
+
+    // 4B. Active Stun Indicators (1.0s golden dizzy ring on stunned enemies & Bosses)
+    const stunSpin = (this.engine.elapsedSec * 220) % 360;
+    for (let i = 0; i < this.engine.enemies.length; i++) {
+      const e = this.engine.enemies[i];
+      if (!(e.stunTimer > 0)) continue;
+      const cx = e.c * 100 + 50;
+      const cy = e.r * 100 + 50;
+      parts.push(
+        `<g transform="translate(${cx} ${cy})">` +
+        `<circle r="38" fill="rgba(250, 204, 21, 0.18)" stroke="#facc15" stroke-width="5" stroke-dasharray="14 10" transform="rotate(${stunSpin.toFixed(0)})" />` +
+        `<text x="0" y="-26" text-anchor="middle" font-size="24" font-weight="900" fill="#fde047" stroke="#111" stroke-width="4" paint-order="stroke">💫</text>` +
+        `</g>`
+      );
+    }
+    if (this.engine.boss && this.engine.boss.hp > 0 && this.engine.boss.stunTimer > 0) {
+      const b = this.engine.boss;
+      const bcx = (b.x + b.width / 2) * 100;
+      const bcy = (b.y + b.height / 2) * 100;
+      const br = Math.max(b.width, b.height) * 44;
+      parts.push(
+        `<g transform="translate(${bcx.toFixed(1)} ${bcy.toFixed(1)})">` +
+        `<circle r="${br.toFixed(1)}" fill="rgba(250, 204, 21, 0.14)" stroke="#facc15" stroke-width="7" stroke-dasharray="22 14" transform="rotate(${stunSpin.toFixed(0)})" />` +
+        `<text x="0" y="${(-b.height * 46).toFixed(1)}" text-anchor="middle" font-size="34" font-weight="900" fill="#fde047" stroke="#111" stroke-width="6" paint-order="stroke">💫 ATURDIDO</text>` +
+        `</g>`
+      );
     }
 
     // 5. Floating combat text (damage / KB / Shield)
