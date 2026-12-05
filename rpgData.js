@@ -936,57 +936,73 @@ export const RPG_UPGRADE_NODES = [
     branch: 'core',
     icon: '♔',
     x: 50,
-    y: 50,
+    y: 44,
     requires: null,
     maxRank: 1,
     baseCost: 0,
     costStep: 0,
     effect: {},
-    desc: 'Origen del árbol radial. Desbloquea las 3 ramas de progresión permanente.',
+    desc: 'Origen del árbol radial. Desbloquea primero Vitalidad Real (+1 HP) para acceder a las ramas.',
   },
 
-  // Branch 1: Fuerza y Combate (Top-Left, Crimson)
+  // First Mandatory Starter Node right off Center: ONLY +1 HP source in the entire game (1 -> 2 HP)
   {
-    id: 'atk_1',
-    name: 'Filo Real',
-    branch: 'power',
-    icon: '⚔️',
-    x: 33,
-    y: 38,
+    id: 'hp_1',
+    name: 'Vitalidad Real',
+    branch: 'vitality',
+    icon: '❤️',
+    x: 50,
+    y: 63,
     requires: 'core_awakening',
-    maxRank: 3,
-    baseCost: 2,
-    costStep: 1,
-    effect: { atk: 1 },
-    desc: '+1 ATK permanente por rango.',
+    maxRank: 1,
+    baseCost: 1,
+    costStep: 0,
+    effect: { maxHp: 1 },
+    desc: 'Única mejora de vida del modo (+1 HP, máximo absoluto 2 HP). Abre todas las ramas del árbol.',
   },
+
+  // Branch 1: Precisión y Fuerza Contenida (Left, Crimson)
   {
     id: 'kb_1',
     name: 'Impulso de Ariete',
     branch: 'power',
     icon: '💨',
-    x: 20,
-    y: 26,
-    requires: 'atk_1',
-    maxRank: 2,
+    x: 31,
+    y: 52,
+    requires: 'hp_1',
+    maxRank: 1,
     baseCost: 3,
-    costStep: 2,
+    costStep: 0,
     effect: { knockback: 1 },
-    desc: '+1 casilla de Knockback por rango al golpear enemigos estándar.',
+    desc: '+1 casilla de Knockback al golpear enemigos estándar (máx. 2).',
   },
   {
-    id: 'atk_2',
-    name: 'Furia de Campeón',
+    id: 'atk_1',
+    name: 'Filo Real',
+    branch: 'power',
+    icon: '⚔️',
+    x: 20,
+    y: 34,
+    requires: 'kb_1',
+    maxRank: 1,
+    baseCost: 6,
+    costStep: 0,
+    effect: { atk: 1 },
+    desc: '+1 ATK permanente (mejora de daño muy escasa y valiosa).',
+  },
+  {
+    id: 'tempo_edge',
+    name: 'Ritmo de Combate',
     branch: 'power',
     icon: '🔥',
-    x: 34,
-    y: 16,
+    x: 33,
+    y: 18,
     requires: 'atk_1',
-    maxRank: 3,
+    maxRank: 2,
     baseCost: 4,
     costStep: 2,
-    effect: { atk: 3 },
-    desc: '+3 ATK permanente por rango para atravesar Bosses avanzados.',
+    effect: { cooldownDelta: -0.04 },
+    desc: '-0.04 s al Cooldown base por rango.',
   },
   {
     id: 'combo_master',
@@ -994,29 +1010,29 @@ export const RPG_UPGRADE_NODES = [
     branch: 'power',
     icon: '💥',
     x: 16,
-    y: 10,
-    requires: 'atk_2',
+    y: 12,
+    requires: 'tempo_edge',
     maxRank: 1,
     baseCost: 8,
     costStep: 0,
-    effect: { comboCharges: 1, comboWindowDelta: 0.5 },
-    desc: '+1 carga de Combo adicional y +0.50 s de ventana para encadenar golpes devastadores.',
+    effect: { comboCharges: 1, comboWindowDelta: 0.2 },
+    desc: '+1 carga de Combo y +0.20 s a la ventana de Combo.',
   },
 
-  // Branch 2: Agilidad, Combo y Patrones (Top-Right, Cyan)
+  // Branch 2: Agilidad y Patrones (Right, Cyan)
   {
     id: 'cd_1',
     name: 'Paso Ligero',
     branch: 'agility',
     icon: '⚡',
-    x: 67,
-    y: 38,
-    requires: 'core_awakening',
+    x: 69,
+    y: 52,
+    requires: 'hp_1',
     maxRank: 3,
     baseCost: 2,
     costStep: 1,
-    effect: { cooldownDelta: -0.12 },
-    desc: '-0.12 s al Cooldown base de movimiento por rango.',
+    effect: { cooldownDelta: -0.05 },
+    desc: '-0.05 s al Cooldown base de movimiento por rango.',
   },
   {
     id: 'combo_1',
@@ -1024,13 +1040,13 @@ export const RPG_UPGRADE_NODES = [
     branch: 'agility',
     icon: '⛓️',
     x: 80,
-    y: 26,
+    y: 34,
     requires: 'cd_1',
-    maxRank: 2,
-    baseCost: 4,
-    costStep: 2,
+    maxRank: 1,
+    baseCost: 5,
+    costStep: 0,
     effect: { comboCharges: 1 },
-    desc: '+1 carga de Combo adicional por rango para encadenar saltos.',
+    desc: '+1 carga de Combo para encadenar un salto adicional.',
   },
   {
     id: 'combo_win',
@@ -1038,13 +1054,13 @@ export const RPG_UPGRADE_NODES = [
     branch: 'agility',
     icon: '⏱️',
     x: 86,
-    y: 44,
+    y: 56,
     requires: 'combo_1',
     maxRank: 2,
     baseCost: 3,
     costStep: 1,
-    effect: { comboWindowDelta: 0.4 },
-    desc: '+0.40 s a la ventana de Combo por rango.',
+    effect: { comboWindowDelta: 0.15 },
+    desc: '+0.15 s a la ventana de Combo por rango.',
   },
   {
     id: 'move_ortho2',
@@ -1052,71 +1068,57 @@ export const RPG_UPGRADE_NODES = [
     branch: 'agility',
     icon: '➕',
     x: 68,
-    y: 15,
+    y: 18,
     requires: 'combo_1',
     maxRank: 1,
     baseCost: 6,
     costStep: 0,
     effect: { orthoRange: 2 },
-    desc: 'Desbloquea saltos ortogonales de 2 casillas (como un Rey Rápido).',
+    desc: 'Desbloquea saltos ortogonales de 2 casillas.',
   },
   {
     id: 'move_diag2',
     name: 'Corte Diagonal',
     branch: 'agility',
     icon: '✖️',
-    x: 86,
-    y: 10,
+    x: 85,
+    y: 12,
     requires: 'move_ortho2',
     maxRank: 1,
     baseCost: 7,
     costStep: 0,
     effect: { diagRange: 2 },
-    desc: 'Desbloquea saltos diagonales de 2 casillas para esquivar áreas de Bosses.',
+    desc: 'Desbloquea saltos diagonales de 2 casillas.',
   },
 
-  // Branch 3: Vitalidad y Resistencia (Bottom, Emerald)
-  {
-    id: 'hp_1',
-    name: 'Coraza Real',
-    branch: 'vitality',
-    icon: '❤️',
-    x: 50,
-    y: 68,
-    requires: 'core_awakening',
-    maxRank: 3,
-    baseCost: 2,
-    costStep: 1,
-    effect: { maxHp: 1 },
-    desc: '+1 HP máximo por rango.',
-  },
-  {
-    id: 'hp_2',
-    name: 'Sangre de Titán',
-    branch: 'vitality',
-    icon: '🛡️',
-    x: 36,
-    y: 84,
-    requires: 'hp_1',
-    maxRank: 3,
-    baseCost: 4,
-    costStep: 2,
-    effect: { maxHp: 2 },
-    desc: '+2 HP máximos por rango para resistir embestidas de Bosses.',
-  },
+  // Branch 3: Control y Reflejos (Bottom, Emerald — ZERO extra HP)
   {
     id: 'cd_2',
     name: 'Reflejos de Acero',
     branch: 'vitality',
     icon: '🌀',
-    x: 64,
+    x: 37,
     y: 84,
     requires: 'hp_1',
     maxRank: 2,
-    baseCost: 5,
+    baseCost: 4,
     costStep: 2,
-    effect: { cooldownDelta: -0.12 },
-    desc: '-0.12 s adicionales al Cooldown de movimiento por rango.',
+    effect: { cooldownDelta: -0.05 },
+    desc: '-0.05 s adicionales al Cooldown de movimiento por rango.',
+  },
+  {
+    id: 'combo_win_2',
+    name: 'Foco Táctico',
+    branch: 'vitality',
+    icon: '🎯',
+    x: 63,
+    y: 84,
+    requires: 'hp_1',
+    maxRank: 2,
+    baseCost: 4,
+    costStep: 2,
+    effect: { comboWindowDelta: 0.15 },
+    desc: '+0.15 s de margen táctico en la ventana de Combo por rango.',
   },
 ];
 
@@ -1160,7 +1162,7 @@ export const RPG_EQUIPMENT_SLOTS = [
 ];
 
 export const RPG_SHOP_ITEMS = [
-  // Bioma 1: Campo
+  // Bioma 1: Campo (ZERO +HP on all items, tightly balanced tactical bonuses)
   {
     id: 'field_blade',
     name: 'Espada de Prado',
@@ -1168,8 +1170,8 @@ export const RPG_SHOP_ITEMS = [
     biomeIndex: 1,
     price: 45,
     icon: '🗡️',
-    stats: { atk: 2 },
-    summary: '+2 ATK',
+    stats: { cooldownDelta: -0.04 },
+    summary: '-0.04 s Cooldown',
   },
   {
     id: 'field_boots',
@@ -1178,8 +1180,8 @@ export const RPG_SHOP_ITEMS = [
     biomeIndex: 1,
     price: 55,
     icon: '🥾',
-    stats: { maxHp: 1, cooldownDelta: -0.12 },
-    summary: '+1 HP · -0.12 s Cooldown',
+    stats: { cooldownDelta: -0.06 },
+    summary: '-0.06 s Cooldown',
   },
   {
     id: 'field_ring',
@@ -1188,8 +1190,8 @@ export const RPG_SHOP_ITEMS = [
     biomeIndex: 1,
     price: 50,
     icon: '💍',
-    stats: { comboWindowDelta: 0.35, cooldownDelta: -0.06 },
-    summary: '+0.35 s Ventana Combo · -0.06 s CD',
+    stats: { comboWindowDelta: 0.15 },
+    summary: '+0.15 s Ventana Combo',
   },
   {
     id: 'field_relic',
@@ -1198,8 +1200,8 @@ export const RPG_SHOP_ITEMS = [
     biomeIndex: 1,
     price: 70,
     icon: '🚩',
-    stats: { maxHp: 1, atk: 1 },
-    summary: '+1 HP · +1 ATK',
+    stats: { knockback: 1 },
+    summary: '+1 Knockback (enemigos estándar)',
   },
 
   // Bioma 2: Desierto
@@ -1210,8 +1212,8 @@ export const RPG_SHOP_ITEMS = [
     biomeIndex: 2,
     price: 140,
     icon: '⚔️',
-    stats: { atk: 7, cooldownDelta: -0.05 },
-    summary: '+7 ATK · -0.05 s Cooldown',
+    stats: { atk: 1 },
+    summary: '+1 ATK',
   },
   {
     id: 'desert_cuirass',
@@ -1220,8 +1222,8 @@ export const RPG_SHOP_ITEMS = [
     biomeIndex: 2,
     price: 160,
     icon: '🛡️',
-    stats: { maxHp: 3, cooldownDelta: -0.1 },
-    summary: '+3 HP · -0.10 s Cooldown',
+    stats: { cooldownDelta: -0.08 },
+    summary: '-0.08 s Cooldown',
   },
   {
     id: 'desert_ring',
@@ -1230,8 +1232,8 @@ export const RPG_SHOP_ITEMS = [
     biomeIndex: 2,
     price: 150,
     icon: '☀️',
-    stats: { comboCharges: 1, comboWindowDelta: 0.6 },
-    summary: '+1 Carga Combo · +0.60 s Ventana',
+    stats: { comboWindowDelta: 0.25 },
+    summary: '+0.25 s Ventana Combo',
   },
   {
     id: 'desert_relic',
@@ -1240,8 +1242,8 @@ export const RPG_SHOP_ITEMS = [
     biomeIndex: 2,
     price: 190,
     icon: '⏳',
-    stats: { cooldownDelta: -0.18, atk: 4 },
-    summary: '-0.18 s Cooldown · +4 ATK',
+    stats: { cooldownDelta: -0.08, comboWindowDelta: 0.15 },
+    summary: '-0.08 s Cooldown · +0.15 s Ventana',
   },
 
   // Bioma 3: Nieve / Tundra
@@ -1252,8 +1254,8 @@ export const RPG_SHOP_ITEMS = [
     biomeIndex: 3,
     price: 340,
     icon: '❄️',
-    stats: { atk: 20, comboWindowDelta: 0.4 },
-    summary: '+20 ATK · +0.40 s Ventana Combo',
+    stats: { atk: 1, cooldownDelta: -0.05 },
+    summary: '+1 ATK · -0.05 s Cooldown',
   },
   {
     id: 'snow_aegis',
@@ -1262,8 +1264,8 @@ export const RPG_SHOP_ITEMS = [
     biomeIndex: 3,
     price: 380,
     icon: '🧊',
-    stats: { maxHp: 6, iceImmune: true },
-    summary: '+6 HP · Inmune al resbalón de hielo',
+    stats: { cooldownDelta: -0.06, iceImmune: true },
+    summary: '-0.06 s CD · Inmune al resbalón de hielo',
   },
   {
     id: 'snow_ring',
@@ -1272,8 +1274,8 @@ export const RPG_SHOP_ITEMS = [
     biomeIndex: 3,
     price: 360,
     icon: '💎',
-    stats: { comboCharges: 1, cooldownDelta: -0.15, atk: 10 },
-    summary: '+1 Combo · -0.15 s CD · +10 ATK',
+    stats: { comboCharges: 1, comboWindowDelta: 0.2 },
+    summary: '+1 Carga Combo · +0.20 s Ventana',
   },
   {
     id: 'snow_relic',
@@ -1282,8 +1284,8 @@ export const RPG_SHOP_ITEMS = [
     biomeIndex: 3,
     price: 450,
     icon: '👑',
-    stats: { maxHp: 6, atk: 18, comboCharges: 1 },
-    summary: '+6 HP · +18 ATK · +1 Carga Combo',
+    stats: { cooldownDelta: -0.08, comboCharges: 1 },
+    summary: '-0.08 s Cooldown · +1 Carga Combo',
   },
 ];
 
@@ -1361,9 +1363,9 @@ export function computeRpgPlayerStats(save) {
     if (eff.iceImmune) out.iceImmune = true;
   };
 
-  // 1. Radial Upgrade Tree bonuses
+  // 1. Radial Upgrade Tree bonuses (clamped to current node maxRank for save compatibility)
   for (const node of RPG_UPGRADE_NODES) {
-    const rank = Number(save.upgrades?.[node.id]) || 0;
+    const rank = Math.min(node.maxRank, Math.max(0, Number(save.upgrades?.[node.id]) || 0));
     if (rank > 0) applyBonus(node.effect, rank);
   }
 
@@ -1375,13 +1377,13 @@ export function computeRpgPlayerStats(save) {
     if (item) applyBonus(item.stats, 1);
   }
 
-  // Safe combat clamps so stacked upgrades/items never break gameplay or visuals
-  out.maxHp = Math.max(1, Math.round(out.maxHp));
-  out.atk = Math.max(1, Math.round(out.atk));
-  out.knockback = Math.max(1, Math.min(5, Math.round(out.knockback)));
-  out.comboCharges = Math.max(1, Math.min(6, Math.round(out.comboCharges)));
+  // Strict tactical caps: absolute max 2 HP, tight max 3 ATK, min 0.25s cooldown
+  out.maxHp = Math.max(1, Math.min(2, Math.round(out.maxHp)));
+  out.atk = Math.max(1, Math.min(3, Math.round(out.atk)));
+  out.knockback = Math.max(1, Math.min(2, Math.round(out.knockback)));
+  out.comboCharges = Math.max(1, Math.min(3, Math.round(out.comboCharges)));
   out.cooldownSec = Number(Math.max(0.25, out.cooldownSec).toFixed(2));
-  out.comboWindowSec = Number(Math.max(0.8, Math.min(5.0, out.comboWindowSec)).toFixed(2));
+  out.comboWindowSec = Number(Math.max(1.0, Math.min(2.6, out.comboWindowSec)).toFixed(2));
 
   return out;
 }

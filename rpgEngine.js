@@ -190,7 +190,9 @@ export class RpgEngine {
         atk: def.atk,
         cadenceSec: scaledCadence,
         telegraphSec: def.telegraphSec,
-        travelSec: def.travelSec, // strictly 0.20s fixed
+        travelSec: def.travelSec,
+        travelDuration: def.travelSec,
+        hitPlayerThisMove: false,
         knockbackResist: def.knockbackResist || 0,
         pattern: def.pattern,
         telegraphStyle: def.telegraphStyle,
@@ -359,22 +361,30 @@ export class RpgEngine {
     const fromR = p.r;
     const fromC = p.c;
 
-    // Combo vs fresh cooldown handling
-    if (p.cooldownTimer <= 0) {
-      p.cooldownTimer = p.cooldownSec;
-      p.comboChargesLeft = Math.max(0, p.comboCharges - 1);
+    // Clean Combo Window vs Base Cooldown state machine:
+    // While comboWindowTimer is active with charges left, base cooldown stays PAUSED.
+    // Once all combo charges are spent (or the combo window expires), base cooldown starts automatically.
+    if (p.comboWindowTimer > 0 && p.comboChargesLeft > 0) {
+      p.comboChargesLeft--;
       if (p.comboChargesLeft > 0) {
-        p.comboWindowTimer = p.comboWindowSec;
         p.microPauseTimer = p.comboMicroPauseSec;
       } else {
         p.comboWindowTimer = 0;
         p.microPauseTimer = 0;
+        p.cooldownTimer = p.cooldownSec;
       }
-    } else if (p.comboChargesLeft > 0 && p.comboWindowTimer > 0) {
-      p.comboChargesLeft--;
-      p.microPauseTimer = p.comboChargesLeft > 0 ? p.comboMicroPauseSec : 0;
-      if (p.comboChargesLeft <= 0) {
+    } else {
+      const remaining = Math.max(0, p.comboCharges - 1);
+      if (remaining > 0) {
+        p.comboChargesLeft = remaining;
+        p.comboWindowTimer = p.comboWindowSec;
+        p.microPauseTimer = p.comboMicroPauseSec;
+        p.cooldownTimer = 0; // Paused during active combo window
+      } else {
+        p.comboChargesLeft = 0;
         p.comboWindowTimer = 0;
+        p.microPauseTimer = 0;
+        p.cooldownTimer = p.cooldownSec;
       }
     }
 
@@ -614,19 +624,17 @@ export class RpgEngine {
     this.elapsedSec += dt;
     const p = this.player;
 
-    // 1. Update player timers
-    if (p.cooldownTimer > 0) {
-      p.cooldownTimer = Math.max(0, p.cooldownTimer - dt);
-      if (p.cooldownTimer === 0) {
-        p.comboChargesLeft = 0;
-        p.comboWindowTimer = 0;
-      }
-    }
+    // 1. Update player timers (Base Cooldown is paused during active Combo Window)
     if (p.comboWindowTimer > 0) {
       p.comboWindowTimer = Math.max(0, p.comboWindowTimer - dt);
       if (p.comboWindowTimer === 0) {
+        // Combo window expired -> clear leftover combo charges and auto-start base cooldown
         p.comboChargesLeft = 0;
+        p.microPauseTimer = 0;
+        p.cooldownTimer = p.cooldownSec;
       }
+    } else if (p.cooldownTimer > 0) {
+      p.cooldownTimer = Math.max(0, p.cooldownTimer - dt);
     }
     if (p.microPauseTimer > 0) {
       p.microPauseTimer = Math.max(0, p.microPauseTimer - dt);
@@ -700,20 +708,52 @@ export class RpgEngine {
             e.stateTimer = 0.4;
             e.pathSquares = [];
           } else {
+            // Distance-scaled travel time (~0.16s per square traversed for multi-square movers)
+            const distSq = Math.max(Math.abs(e.toR - e.fromR), Math.abs(e.toC - e.fromC));
+            const travelDur =
+              distSq <= 1 ? e.travelSec : Number(Math.max(e.travelSec, distSq * 0.16).toFixed(3));
             e.state = 'moving';
-            e.stateTimer = e.travelSec; // fixed 0.20s
+            e.travelDuration = travelDur;
+            e.stateTimer = travelDur;
+            e.hitPlayerThisMove = false;
             this._addEffect('move_frame', {
               owner: 'enemy',
               fromR: e.fromR,
               fromC: e.fromC,
               toR: e.toR,
               toC: e.toC,
-              duration: 0.34,
+              duration: Math.max(0.34, travelDur + 0.1),
             });
             this.onEvent({ type: 'enemyMoveStart', enemy: e });
           }
         }
       } else if (e.state === 'moving') {
+        // Continuous path hitbox for linear sliding enemies (Torre Ariete, Alfil Francotirador)
+        if (
+          !e.hitPlayerThisMove &&
+          (e.pattern === 'rook_line' || e.pattern === 'bishop_diag')
+        ) {
+          const prog = Math.max(0, Math.min(1, 1 - e.stateTimer / Math.max(0.01, e.travelDuration || e.travelSec)));
+          const eased = 1 - (1 - prog) ** 3;
+          const curR = e.fromR + (e.toR - e.fromR) * eased;
+          const curC = e.fromC + (e.toC - e.fromC) * eased;
+
+          let pCurR = p.r;
+          let pCurC = p.c;
+          if (p.moveAnim) {
+            const pt = Math.max(0, Math.min(1, p.moveAnim.elapsed / p.moveAnim.duration));
+            const pe = 1 - (1 - pt) ** 3;
+            pCurR = p.moveAnim.fromR + (p.moveAnim.toR - p.moveAnim.fromR) * pe;
+            pCurC = p.moveAnim.fromC + (p.moveAnim.toC - p.moveAnim.fromC) * pe;
+          }
+
+          if (Math.hypot(curR - pCurR, curC - pCurC) <= 0.52) {
+            e.hitPlayerThisMove = true;
+            this._damagePlayerFromEnemy(e, Math.round(pCurR), Math.round(pCurC));
+            if (this.status !== 'playing') return;
+          }
+        }
+
         if (e.stateTimer <= 0) {
           this._resolveEnemyLanding(e);
           if (this.status !== 'playing') return;
@@ -862,6 +902,28 @@ export class RpgEngine {
     return tied[Math.floor(Math.random() * tied.length)];
   }
 
+  _damagePlayerFromEnemy(enemy, hitR, hitC) {
+    const p = this.player;
+    if (!p || p.invulnTimer > 0) return false;
+    p.hp = Math.max(0, p.hp - enemy.atk);
+    p.invulnTimer = p.hurtInvulnSec;
+    this._addEffect('hit_spark', { r: hitR, c: hitC, duration: 0.35 });
+    this._addEffect('floating_text', {
+      r: hitR,
+      c: hitC,
+      text: `-${enemy.atk} HP`,
+      color: '#f87171',
+      duration: 0.75,
+    });
+    this.onEvent({ type: 'playerHurt', enemy, r: hitR, c: hitC, hpLeft: p.hp });
+
+    if (p.hp <= 0) {
+      this.status = 'defeat';
+      this.onEvent({ type: 'defeat', killer: enemy });
+    }
+    return true;
+  }
+
   _resolveEnemyLanding(enemy) {
     const destR = enemy.toR;
     const destC = enemy.toC;
@@ -885,27 +947,16 @@ export class RpgEngine {
     const playerOnDest = !p.moveAnim && p.r === destR && p.c === destC;
 
     if (playerOnDest) {
-      if (p.invulnTimer <= 0) {
-        p.hp = Math.max(0, p.hp - enemy.atk);
-        p.invulnTimer = p.hurtInvulnSec;
-        this._addEffect('hit_spark', { r: destR, c: destC, duration: 0.35 });
-        this._addEffect('floating_text', {
-          r: destR,
-          c: destC,
-          text: `-${enemy.atk} HP`,
-          color: '#f87171',
-          duration: 0.75,
-        });
-        this.onEvent({ type: 'playerHurt', enemy, r: destR, c: destC, hpLeft: p.hp });
-
-        if (p.hp <= 0) {
+      // Only deal damage on landing if continuous path hitbox hasn't already struck this move
+      if (!enemy.hitPlayerThisMove) {
+        enemy.hitPlayerThisMove = true;
+        this._damagePlayerFromEnemy(enemy, destR, destC);
+        if (this.status !== 'playing') {
           enemy.r = destR;
           enemy.c = destC;
           enemy.state = 'idle';
           enemy.stateTimer = enemy.cadenceSec;
           enemy.pathSquares = [];
-          this.status = 'defeat';
-          this.onEvent({ type: 'defeat', killer: enemy });
           return;
         }
       }

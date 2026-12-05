@@ -62,7 +62,7 @@ export class RpgView {
 
     this.save = loadRpgSave();
     this.activeHubTab = 'world'; // 'world' | 'inventory' | 'upgrades' | 'shop'
-    this.selectedUpgradeId = 'atk_1';
+    this.selectedUpgradeId = 'hp_1';
     this.treeZoom = 1.0;
     this.lastVictoryReward = null;
     this._rewardClaimedForRun = false;
@@ -894,7 +894,8 @@ export class RpgView {
         er = e.kbAnim.fromR + (e.kbAnim.toR - e.kbAnim.fromR) * t;
         ec = e.kbAnim.fromC + (e.kbAnim.toC - e.kbAnim.fromC) * t;
       } else if (e.state === 'moving') {
-        const t = easeOutCubic(1 - e.stateTimer / Math.max(0.01, e.travelSec));
+        const dur = Math.max(0.01, e.travelDuration || e.travelSec);
+        const t = easeOutCubic(1 - e.stateTimer / dur);
         er = e.fromR + (e.toR - e.fromR) * t;
         ec = e.fromC + (e.toC - e.fromC) * t;
       }
@@ -1382,11 +1383,21 @@ export class RpgView {
 
     if (cdFillEl && cdTextEl) {
       const ready = this.engine.canPlayerActNow();
-      const pct = p.cooldownTimer <= 0 ? 100 : Math.round((1 - p.cooldownTimer / p.cooldownSec) * 100);
+      const inCombo = p.comboWindowTimer > 0 && p.comboChargesLeft > 0;
+      const pct = inCombo
+        ? Math.round((p.comboWindowTimer / Math.max(0.01, p.comboWindowSec)) * 100)
+        : p.cooldownTimer <= 0
+          ? 100
+          : Math.round((1 - p.cooldownTimer / p.cooldownSec) * 100);
       cdFillEl.style.width = `${Math.max(0, Math.min(100, pct))}%`;
-      cdFillEl.classList.toggle('is-ready', ready);
+      cdFillEl.classList.toggle('is-combo', inCombo);
+      cdFillEl.classList.toggle('is-ready', ready && !inCombo);
       if (p.bufferedTarget) {
-        cdTextEl.textContent = `Buffer activo (${p.cooldownTimer.toFixed(2)}s)`;
+        cdTextEl.textContent = inCombo
+          ? `Buffer Combo (${p.microPauseTimer.toFixed(2)}s)`
+          : `Buffer activo (${p.cooldownTimer.toFixed(2)}s)`;
+      } else if (inCombo) {
+        cdTextEl.textContent = `COMBO ×${p.comboChargesLeft} (${p.comboWindowTimer.toFixed(2)}s · CD pausado)`;
       } else if (ready) {
         cdTextEl.textContent = '¡LISTO PARA MOVER!';
       } else {
