@@ -25,6 +25,7 @@ import {
   claimLevelVictory,
   computeEffectiveSpellStats,
   computeLevelRewards,
+  computeRefundableSkillCoins,
   computeRpgPlayerStats,
   craftRpgSpell,
   equipRpgItem,
@@ -36,6 +37,7 @@ import {
   getRpgSpellDef,
   getUpgradeNodeCost,
   loadRpgSave,
+  refundRpgUpgrades,
   resetRpgSave,
   saveRpgSave,
   unequipRpgSlot,
@@ -70,6 +72,7 @@ export class RpgView {
     this.activeHubTab = 'world'; // 'world' | 'inventory' | 'upgrades' | 'shop' | 'spells'
     this.activeInventorySubTab = 'items'; // 'items' | 'spells'
     this.selectedUpgradeId = 'hp_1';
+    this._confirmingRefund = false;
     this.treeZoom = 1.0;
     this.lastVictoryReward = null;
     this._rewardClaimedForRun = false;
@@ -116,6 +119,7 @@ export class RpgView {
 
   setHubTab(tabId) {
     this.activeHubTab = tabId || 'world';
+    this._confirmingRefund = false;
     this.renderHub();
   }
 
@@ -554,6 +558,7 @@ export class RpgView {
       btn.addEventListener('click', () => {
         soundEngine.playClick();
         this.selectedUpgradeId = node.id;
+        this._confirmingRefund = false;
         this._renderUpgradesTab();
       });
       canvas.appendChild(btn);
@@ -588,11 +593,72 @@ export class RpgView {
     buyBtn.addEventListener('click', () => {
       const res = buyRpgUpgrade(s, selectedNode.id);
       if (res.ok) {
+        this._confirmingRefund = false;
         soundEngine.playRpgVictory();
         this.renderHub();
       }
     });
     inspector.appendChild(buyBtn);
+
+    // 3. 100% Skill Coins Refund / Reset Tree Box (with safe 2-step touch confirmation)
+    const { invested, purchasedNodes } = computeRefundableSkillCoins(s);
+    const refundBox = document.createElement('div');
+    refundBox.className = 'rpg-refund-box';
+
+    if (this._confirmingRefund && purchasedNodes > 0) {
+      const warn = document.createElement('p');
+      warn.className = 'rpg-refund-warn';
+      warn.innerHTML = `¿Reiniciar el árbol y recuperar <strong>+${invested} ✨</strong>?`;
+      refundBox.appendChild(warn);
+
+      const confirmRow = document.createElement('div');
+      confirmRow.className = 'rpg-refund-confirm-row';
+
+      const yesBtn = document.createElement('button');
+      yesBtn.type = 'button';
+      yesBtn.className = 'btn btn-crazy btn-sm';
+      yesBtn.textContent = `✓ Sí, recuperar +${invested} ✨`;
+      yesBtn.addEventListener('click', () => {
+        const res = refundRpgUpgrades(s);
+        this._confirmingRefund = false;
+        if (res.ok) {
+          this.selectedUpgradeId = 'hp_1';
+          soundEngine.playRpgVictory();
+          this.renderHub();
+        }
+      });
+
+      const noBtn = document.createElement('button');
+      noBtn.type = 'button';
+      noBtn.className = 'btn btn-ghost btn-sm';
+      noBtn.textContent = 'Cancelar';
+      noBtn.addEventListener('click', () => {
+        soundEngine.playClick();
+        this._confirmingRefund = false;
+        this._renderUpgradesTab();
+      });
+
+      confirmRow.append(yesBtn, noBtn);
+      refundBox.appendChild(confirmRow);
+    } else {
+      const refundBtn = document.createElement('button');
+      refundBtn.type = 'button';
+      refundBtn.className = 'btn btn-ghost btn-sm rpg-refund-btn';
+      refundBtn.disabled = purchasedNodes <= 0;
+      refundBtn.textContent =
+        purchasedNodes > 0
+          ? `♻️ Reembolsar Árbol (+${invested} ✨)`
+          : '♻️ Reembolsar Árbol (0 ✨)';
+      refundBtn.addEventListener('click', () => {
+        if (purchasedNodes <= 0) return;
+        soundEngine.playClick();
+        this._confirmingRefund = true;
+        this._renderUpgradesTab();
+      });
+      refundBox.appendChild(refundBtn);
+    }
+
+    inspector.appendChild(refundBox);
     root.appendChild(inspector);
 
     // Wire Zoom buttons

@@ -6610,3 +6610,38 @@ body {
   pointer-events: none;
   z-index: 5;
 }
+
+/* Radial Tree 100% Skill Coin Refund Controls */
+.rpg-refund-box {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rpg-refund-btn {
+  width: 100%;
+  border: 1px dashed rgba(248, 113, 113, 0.55);
+  color: #fca5a5;
+}
+
+.rpg-refund-btn:disabled {
+  opacity: 0.45;
+  border-color: var(--border-subtle);
+  color: var(--text-muted);
+}
+
+.rpg-refund-warn {
+  margin: 0;
+  font-size: 0.8rem;
+  color: #fde047;
+  line-height: 1.35;
+}
+
+.rpg-refund-confirm-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+}

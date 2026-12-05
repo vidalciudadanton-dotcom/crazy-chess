@@ -1973,6 +1973,50 @@ export function buyRpgUpgrade(save, nodeId) {
   return { ok: true, node, newRank: save.upgrades[node.id] };
 }
 
+/**
+ * Computes the exact 100% refundable Skill Coins invested across all purchased nodes
+ * (excluding core_awakening) and safely caps against total Skill Coins earned from cleared levels.
+ */
+export function computeRefundableSkillCoins(save) {
+  if (!save || !save.upgrades) return { invested: 0, purchasedNodes: 0 };
+  let invested = 0;
+  let purchasedNodes = 0;
+
+  for (const node of RPG_UPGRADE_NODES) {
+    if (node.id === 'core_awakening') continue;
+    const rank = Math.min(node.maxRank, Math.max(0, Number(save.upgrades[node.id]) || 0));
+    if (rank <= 0) continue;
+    purchasedNodes += rank;
+    for (let r = 0; r < rank; r++) {
+      invested += getUpgradeNodeCost(node, r);
+    }
+  }
+
+  // Anti-duplication safeguard: never exceed total Skill Coins legitimately earned from cleared levels
+  if (Array.isArray(save.clearedLevels) && save.clearedLevels.length > 0) {
+    let earnedTotal = 0;
+    for (const lvlNum of save.clearedLevels) {
+      const def = getRpgLevelDef(lvlNum);
+      if (def) earnedTotal += computeLevelRewards(def, true).skillCoins;
+    }
+    const currentCoins = Math.max(0, Math.floor(Number(save.skillCoins) || 0));
+    const maxAllowedRefund = Math.max(0, earnedTotal - currentCoins);
+    invested = Math.min(invested, maxAllowedRefund);
+  }
+
+  return { invested, purchasedNodes };
+}
+
+export function refundRpgUpgrades(save) {
+  const { invested, purchasedNodes } = computeRefundableSkillCoins(save);
+  if (purchasedNodes <= 0) return { ok: false, refunded: 0 };
+
+  save.upgrades = { core_awakening: 1 };
+  save.skillCoins = Math.max(0, Math.floor(Number(save.skillCoins) || 0)) + invested;
+  saveRpgSave(save);
+  return { ok: true, refunded: invested };
+}
+
 /* ==========================================================================
    Dynamic Biome Shop (Gold) — 4 Equipment Slots: Weapon, Armor, Ring, Relic
    Relic Combo Scaling Tier (+1 every 2 Biomes; intermediate Biomes keep same
