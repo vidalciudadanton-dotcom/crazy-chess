@@ -143,14 +143,14 @@ export class RpgEngine {
       hp: stats.maxHp,
       maxHp: stats.maxHp,
       atk: stats.atk,
-      knockback: Math.max(1, Number(stats.knockback) || RPG_PLAYER_BASE.knockback),
+      knockback: 1,
       cooldownSec: Math.max(0.25, Number(stats.cooldownSec) || RPG_PLAYER_BASE.cooldownSec),
       cooldownTimer: 0,
       comboCharges: stats.comboCharges,
       comboChargesLeft: 0,
       comboWindowSec: stats.comboWindowSec,
       comboWindowTimer: 0,
-      comboMicroPauseSec: stats.comboMicroPauseSec,
+      comboMicroPauseSec: Math.max(0.05, Number(stats.comboMicroPauseSec) || RPG_PLAYER_BASE.comboMicroPauseSec),
       microPauseTimer: 0,
       moveDurationSec: stats.moveDurationSec,
       inputBufferWindowSec: stats.inputBufferWindowSec,
@@ -158,6 +158,10 @@ export class RpgEngine {
       orthoRange: Number(stats.orthoRange) >= 2 ? 2 : 1,
       diagRange: Number(stats.diagRange) >= 2 ? 2 : 1,
       iceImmune: Boolean(stats.iceImmune),
+      relicFrostCombo: Boolean(stats.relicFrostCombo),
+      comboFinishCdRefundSec: Math.max(0, Number(stats.comboFinishCdRefundSec) || 0),
+      comboHitsInChain: 0,
+      comboRefundApplied: false,
       invulnTimer: 0,
       moveAnim: null,
       bufferedTarget: null,
@@ -193,7 +197,6 @@ export class RpgEngine {
         travelSec: def.travelSec,
         travelDuration: def.travelSec,
         hitPlayerThisMove: false,
-        knockbackResist: def.knockbackResist || 0,
         pattern: def.pattern,
         telegraphStyle: def.telegraphStyle,
         griffinStepIndex: 0,
@@ -372,8 +375,11 @@ export class RpgEngine {
         p.comboWindowTimer = 0;
         p.microPauseTimer = 0;
         p.cooldownTimer = p.cooldownSec;
+        this._tryApplyComboFinishRefund(toR, toC);
       }
     } else {
+      p.comboHitsInChain = 0;
+      p.comboRefundApplied = false;
       const remaining = Math.max(0, p.comboCharges - 1);
       if (remaining > 0) {
         p.comboChargesLeft = remaining;
@@ -452,6 +458,8 @@ export class RpgEngine {
       }
       if (hitKind === 'body') {
         // Exposed Boss cell: deal ATK directly (no knockback/stagger), player lands cleanly for combos
+        p.comboHitsInChain++;
+        this._tryApplyComboFinishRefund(toR, toC);
         this.boss.hp = Math.max(0, this.boss.hp - p.atk);
         this.boss.hitFlashTimer = 0.2;
         p.r = toR;
@@ -514,6 +522,8 @@ export class RpgEngine {
     }
 
     // Apply player ATK damage
+    p.comboHitsInChain++;
+    this._tryApplyComboFinishRefund(toR, toC);
     targetEnemy.hp -= p.atk;
     targetEnemy.hitFlashTimer = 0.22;
 
@@ -546,8 +556,8 @@ export class RpgEngine {
       return;
     }
 
-    // Standard Enemy survived! Apply straight-line Knockback clamped to 0..7 (Bosses remain 100% immune)
-    const effectiveKb = Math.max(0, (p.knockback || 1) - (targetEnemy.knockbackResist || 0));
+    // Standard Enemy survived! Fixed Knockback = 1 square (clamped to 0..7; Superpawns are movable, Bosses immune)
+    const effectiveKb = 1;
     const dr = Math.sign(toR - fromR);
     const dc = Math.sign(toC - fromC);
 
@@ -564,6 +574,10 @@ export class RpgEngine {
       destC = nc;
     }
 
+    const applyFrostChill = Boolean(
+      p.relicFrostCombo && (p.comboWindowTimer > 0 || p.comboHitsInChain >= 2)
+    );
+
     if (destR !== toR || destC !== toC) {
       targetEnemy.kbAnim = {
         fromR: toR,
@@ -576,7 +590,7 @@ export class RpgEngine {
       targetEnemy.r = destR;
       targetEnemy.c = destC;
       targetEnemy.state = 'idle';
-      targetEnemy.stateTimer = Math.max(0.65, targetEnemy.cadenceSec * 0.5);
+      targetEnemy.stateTimer = Math.max(0.65, targetEnemy.cadenceSec * 0.5) + (applyFrostChill ? 0.65 : 0);
       targetEnemy.pathSquares = [];
 
       p.r = toR;
@@ -585,8 +599,8 @@ export class RpgEngine {
       this._addEffect('floating_text', {
         r: destR,
         c: destC,
-        text: 'KB!',
-        color: '#38bdf8',
+        text: applyFrostChill ? '❄️ KB!' : 'KB!',
+        color: applyFrostChill ? '#7dd3fc' : '#38bdf8',
         duration: 0.55,
       });
       this.onEvent({
@@ -598,18 +612,44 @@ export class RpgEngine {
         toC: destC,
       });
     } else {
-      // Blocked by edge, piece, or Superpeón Escudado: player safely rebounds to origin
+      // Blocked by board edge, another enemy, or ice block: player safely rebounds to origin
+      if (applyFrostChill && targetEnemy.state !== 'moving') {
+        targetEnemy.stateTimer += 0.65;
+      }
       p.r = fromR;
       p.c = fromC;
       this._addEffect('floating_text', {
         r: toR,
         c: toC,
-        text: effectiveKb === 0 && targetEnemy.knockbackResist > 0 ? '¡Escudo!' : '¡Bloqueado!',
-        color: '#fbbf24',
+        text: applyFrostChill ? '❄️ Escarcha!' : '¡Bloqueado!',
+        color: applyFrostChill ? '#7dd3fc' : '#fbbf24',
         duration: 0.65,
       });
       this.onEvent({ type: 'playerHitRebound', enemy: targetEnemy, r: toR, c: toC });
     }
+  }
+
+  _tryApplyComboFinishRefund(r, c) {
+    const p = this.player;
+    if (
+      !p ||
+      p.comboRefundApplied ||
+      p.comboFinishCdRefundSec <= 0 ||
+      p.comboHitsInChain < 2 ||
+      p.comboWindowTimer > 0 ||
+      p.cooldownTimer <= 0
+    ) {
+      return;
+    }
+    p.cooldownTimer = Math.max(0.25, Number((p.cooldownTimer - p.comboFinishCdRefundSec).toFixed(3)));
+    p.comboRefundApplied = true;
+    this._addEffect('floating_text', {
+      r,
+      c,
+      text: `-${p.comboFinishCdRefundSec.toFixed(2)}s CD`,
+      color: '#7dd3fc',
+      duration: 0.65,
+    });
   }
 
   /* ========================================================================
@@ -632,6 +672,7 @@ export class RpgEngine {
         p.comboChargesLeft = 0;
         p.microPauseTimer = 0;
         p.cooldownTimer = p.cooldownSec;
+        this._tryApplyComboFinishRefund(p.r, p.c);
       }
     } else if (p.cooldownTimer > 0) {
       p.cooldownTimer = Math.max(0, p.cooldownTimer - dt);

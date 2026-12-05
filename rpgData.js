@@ -86,10 +86,9 @@ export const RPG_ENEMIES = {
     cadenceSec: 3.0,
     telegraphSec: 0.65,
     travelSec: 0.2,
-    knockbackResist: 1,
     pattern: 'king_1',
     telegraphStyle: 'superpawn',
-    summary: '3 HP · 1 paso en 8 direcciones · -1 Knockback recibido · cada 3.0 s',
+    summary: '3 HP · 1 paso en 8 direcciones · cada 3.0 s',
   },
   wandering_griffin: {
     id: 'wandering_griffin',
@@ -857,6 +856,11 @@ export function loadRpgSave() {
       parsed.upgrades && typeof parsed.upgrades === 'object'
         ? { core_awakening: 1, ...parsed.upgrades }
         : { core_awakening: 1 };
+    // Migrate removed knockback upgrade (kb_1) into step_tempo so existing saves keep branch progress
+    if (mergedUpgrades.kb_1 > 0) {
+      mergedUpgrades.step_tempo = Math.max(Number(mergedUpgrades.step_tempo) || 0, 1);
+      delete mergedUpgrades.kb_1;
+    }
     return {
       ...base,
       ...parsed,
@@ -963,8 +967,8 @@ export const RPG_UPGRADE_NODES = [
 
   // Branch 1: Precisión y Fuerza Contenida (Left, Crimson)
   {
-    id: 'kb_1',
-    name: 'Impulso de Ariete',
+    id: 'step_tempo',
+    name: 'Paso Firme',
     branch: 'power',
     icon: '💨',
     x: 31,
@@ -973,8 +977,8 @@ export const RPG_UPGRADE_NODES = [
     maxRank: 1,
     baseCost: 3,
     costStep: 0,
-    effect: { knockback: 1 },
-    desc: '+1 casilla de Knockback al golpear enemigos estándar (máx. 2).',
+    effect: { cooldownDelta: -0.04, comboWindowDelta: 0.1 },
+    desc: '-0.04 s al Cooldown base y +0.10 s a la ventana de Combo.',
   },
   {
     id: 'atk_1',
@@ -983,7 +987,7 @@ export const RPG_UPGRADE_NODES = [
     icon: '⚔️',
     x: 20,
     y: 34,
-    requires: 'kb_1',
+    requires: 'step_tempo',
     maxRank: 1,
     baseCost: 6,
     costStep: 0,
@@ -1152,6 +1156,7 @@ export function buyRpgUpgrade(save, nodeId) {
 
 /* ==========================================================================
    Dynamic Biome Shop (Gold) — 4 Equipment Slots: Weapon, Armor, Ring, Relic
+   Relic Combo Scaling Tier: +1 every 2 Biomes (B1: +1, B3: +2, B5: +3, B7: +4, B9: +5)
    ========================================================================== */
 
 export const RPG_EQUIPMENT_SLOTS = [
@@ -1195,13 +1200,13 @@ export const RPG_SHOP_ITEMS = [
   },
   {
     id: 'field_relic',
-    name: 'Estandarte de Peón',
+    name: 'Reliquia del Viento Ligero',
     slot: 'relic',
     biomeIndex: 1,
-    price: 70,
-    icon: '🚩',
-    stats: { knockback: 1 },
-    summary: '+1 Knockback (enemigos estándar)',
+    price: 75,
+    icon: '🍃',
+    stats: { comboCharges: 1, comboWindowDelta: 0.25, comboMicroPauseDelta: -0.04 },
+    summary: '+1 Carga Combo · +0.25 s Ventana · Saltos más ágiles',
   },
 
   // Bioma 2: Desierto
@@ -1274,18 +1279,18 @@ export const RPG_SHOP_ITEMS = [
     biomeIndex: 3,
     price: 360,
     icon: '💎',
-    stats: { comboCharges: 1, comboWindowDelta: 0.2 },
-    summary: '+1 Carga Combo · +0.20 s Ventana',
+    stats: { cooldownDelta: -0.06, comboWindowDelta: 0.25 },
+    summary: '-0.06 s Cooldown · +0.25 s Ventana Combo',
   },
   {
     id: 'snow_relic',
-    name: 'Corazón de Titán',
+    name: 'Núcleo de Escarcha Eterna',
     slot: 'relic',
     biomeIndex: 3,
     price: 450,
-    icon: '👑',
-    stats: { cooldownDelta: -0.08, comboCharges: 1 },
-    summary: '-0.08 s Cooldown · +1 Carga Combo',
+    icon: '❄️',
+    stats: { comboCharges: 2, relicFrostCombo: true, comboFinishCdRefundSec: 0.25 },
+    summary: '+2 Cargas Combo · Golpes en combo escarchan · -0.25 s CD tras combo 2+',
   },
 ];
 
@@ -1343,9 +1348,12 @@ export function unequipRpgSlot(save, slotId) {
 export function computeRpgPlayerStats(save) {
   const out = {
     ...RPG_PLAYER_BASE,
+    knockback: 1,
     orthoRange: 1,
     diagRange: 1,
     iceImmune: false,
+    relicFrostCombo: false,
+    comboFinishCdRefundSec: 0,
   };
 
   if (!save) return out;
@@ -1354,13 +1362,15 @@ export function computeRpgPlayerStats(save) {
     if (!eff) return;
     if (eff.maxHp) out.maxHp += eff.maxHp * mult;
     if (eff.atk) out.atk += eff.atk * mult;
-    if (eff.knockback) out.knockback += eff.knockback * mult;
     if (eff.comboCharges) out.comboCharges += eff.comboCharges * mult;
     if (eff.cooldownDelta) out.cooldownSec += eff.cooldownDelta * mult;
     if (eff.comboWindowDelta) out.comboWindowSec += eff.comboWindowDelta * mult;
+    if (eff.comboMicroPauseDelta) out.comboMicroPauseSec += eff.comboMicroPauseDelta * mult;
+    if (eff.comboFinishCdRefundSec) out.comboFinishCdRefundSec += eff.comboFinishCdRefundSec * mult;
     if (eff.orthoRange) out.orthoRange = Math.max(out.orthoRange, eff.orthoRange);
     if (eff.diagRange) out.diagRange = Math.max(out.diagRange, eff.diagRange);
     if (eff.iceImmune) out.iceImmune = true;
+    if (eff.relicFrostCombo) out.relicFrostCombo = true;
   };
 
   // 1. Radial Upgrade Tree bonuses (clamped to current node maxRank for save compatibility)
@@ -1377,13 +1387,15 @@ export function computeRpgPlayerStats(save) {
     if (item) applyBonus(item.stats, 1);
   }
 
-  // Strict tactical caps: absolute max 2 HP, tight max 3 ATK, min 0.25s cooldown
+  // Strict tactical caps: absolute max 2 HP, tight max 3 ATK, fixed 1 Knockback, scalable Combo Charges (Tree + Relics)
   out.maxHp = Math.max(1, Math.min(2, Math.round(out.maxHp)));
   out.atk = Math.max(1, Math.min(3, Math.round(out.atk)));
-  out.knockback = Math.max(1, Math.min(2, Math.round(out.knockback)));
-  out.comboCharges = Math.max(1, Math.min(3, Math.round(out.comboCharges)));
+  out.knockback = 1;
+  out.comboCharges = Math.max(1, Math.min(8, Math.round(out.comboCharges)));
   out.cooldownSec = Number(Math.max(0.25, out.cooldownSec).toFixed(2));
-  out.comboWindowSec = Number(Math.max(1.0, Math.min(2.6, out.comboWindowSec)).toFixed(2));
+  out.comboWindowSec = Number(Math.max(1.0, Math.min(3.0, out.comboWindowSec)).toFixed(2));
+  out.comboMicroPauseSec = Number(Math.max(0.05, out.comboMicroPauseSec).toFixed(2));
+  out.comboFinishCdRefundSec = Number(Math.max(0, Math.min(0.6, out.comboFinishCdRefundSec)).toFixed(2));
 
   return out;
 }

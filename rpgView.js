@@ -161,7 +161,7 @@ export class RpgView {
       `<div class="rpg-stat-pill"><span>⚔️ ATK</span><strong>${stats.atk}</strong></div>` +
       `<div class="rpg-stat-pill"><span>⏱ Cooldown</span><strong>${stats.cooldownSec.toFixed(2)}s</strong></div>` +
       `<div class="rpg-stat-pill"><span>⛓️ Combo</span><strong>${stats.comboCharges} (${stats.comboWindowSec.toFixed(1)}s)</strong></div>` +
-      `<div class="rpg-stat-pill"><span>💨 Knockback</span><strong>${stats.knockback}</strong></div>` +
+      `<div class="rpg-stat-pill"><span>💨 Knockback</span><strong>1 (fijo)</strong></div>` +
       `<div class="rpg-stat-pill"><span>🧭 Alcance</span><strong>${rangeLabel}</strong></div>` +
       `<div class="rpg-stat-pill"><span>🧊 Anti-Hielo</span><strong>${stats.iceImmune ? 'SÍ' : 'No'}</strong></div>` +
       `</div>`;
@@ -842,14 +842,6 @@ export class RpgView {
     hpWrap.className = 'rpg-hp-pips';
     el.appendChild(hpWrap);
 
-    if (enemy.knockbackResist > 0) {
-      const shieldTag = document.createElement('span');
-      shieldTag.className = 'rpg-kb-shield-tag';
-      shieldTag.textContent = '🛡';
-      shieldTag.title = 'Reduce en 1 el Knockback recibido';
-      el.appendChild(shieldTag);
-    }
-
     this.entitiesLayer.appendChild(el);
     node = { rootEl: el, hpWrapEl: hpWrap, lastHp: -1 };
     this.entityNodes.set(enemy.uid, node);
@@ -1347,7 +1339,7 @@ export class RpgView {
 
     const hpEl = document.getElementById('rpg-hud-hp');
     const atkEl = document.getElementById('rpg-hud-atk');
-    const kbEl = document.getElementById('rpg-hud-kb');
+    const comboEl = document.getElementById('rpg-hud-combo');
     const enemiesEl = document.getElementById('rpg-hud-enemies');
     const cdFillEl = document.getElementById('rpg-cd-fill');
     const cdTextEl = document.getElementById('rpg-cd-text');
@@ -1355,7 +1347,10 @@ export class RpgView {
 
     if (hpEl) hpEl.textContent = `${p.hp}/${p.maxHp}`;
     if (atkEl) atkEl.textContent = String(p.atk);
-    if (kbEl) kbEl.textContent = `${p.knockback}`;
+    if (comboEl) {
+      const inComboNow = p.comboWindowTimer > 0 && p.comboChargesLeft > 0;
+      comboEl.textContent = inComboNow ? `${p.comboChargesLeft}/${p.comboCharges}` : `${p.comboCharges}`;
+    }
     if (enemiesEl) enemiesEl.textContent = `${this.engine.enemies.length + (this.engine.boss ? 1 : 0)}`;
 
     // Sync Top Boss HP Bar above the board
