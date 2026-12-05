@@ -2282,7 +2282,7 @@ export const RPG_SHOP_ITEMS = [
     summary: '+2 Cargas Combo · +0.30 s Ventana · Golpes en combo escarchan · -0.25 s CD tras combo 2+',
   },
 
-  // Bioma 4: Volcán y Forja Fundida (Weapon +4 ATK, Intermediate Relic keeping +2 Combo with magma pulse)
+  // Bioma 4: Volcán y Forja Fundida (Weapon +6 ATK, Intermediate Relic keeping +2 Combo with magma pulse)
   {
     id: 'volcano_hammer',
     name: 'Martillo de Obsidiana',
@@ -2290,8 +2290,8 @@ export const RPG_SHOP_ITEMS = [
     biomeIndex: 4,
     price: 680,
     icon: '🔨',
-    stats: { atk: 4, cooldownDelta: -0.06 },
-    summary: '+4 ATK · -0.06 s Cooldown',
+    stats: { atk: 6, cooldownDelta: -0.06 },
+    summary: '+6 ATK · -0.06 s Cooldown',
   },
   {
     id: 'volcano_plate',
@@ -2330,7 +2330,7 @@ export const RPG_SHOP_ITEMS = [
     summary: '+2 Cargas Combo · +0.55 s Ventana · -0.12 s CD · Pulso ígneo tras combo 3+',
   },
 
-  // Bioma 5: Abismo Sumergido (Weapon +5 ATK, Tier-3 Combo Relic: +3 Combo Charges)
+  // Bioma 5: Abismo Sumergido (Weapon +10 ATK, Tier-3 Combo Relic: +3 Combo Charges)
   {
     id: 'abyss_trident',
     name: 'Tridente del Abismo',
@@ -2338,8 +2338,8 @@ export const RPG_SHOP_ITEMS = [
     biomeIndex: 5,
     price: 1150,
     icon: '🔱',
-    stats: { atk: 5, cooldownDelta: -0.08 },
-    summary: '+5 ATK · -0.08 s Cooldown',
+    stats: { atk: 10, cooldownDelta: -0.08 },
+    summary: '+10 ATK · -0.08 s Cooldown',
   },
   {
     id: 'abyss_mantle',
@@ -2377,7 +2377,7 @@ export const RPG_SHOP_ITEMS = [
     summary: '+3 Cargas Combo · +0.60 s Ventana · -0.14 s CD · Saltos ultrarrápidos',
   },
 
-  // Bioma 6: Ciudadela Mecánica (Weapon +6 ATK, Intermediate Relic keeping +3 Combo + 0.5s spell CDR on combo close)
+  // Bioma 6: Ciudadela Mecánica (Weapon +15 ATK, Intermediate Relic keeping +3 Combo + 0.5s spell CDR on combo close)
   {
     id: 'clockwork_blade',
     name: 'Espada del Arquitecto',
@@ -2385,8 +2385,8 @@ export const RPG_SHOP_ITEMS = [
     biomeIndex: 6,
     price: 1750,
     icon: '⚙️',
-    stats: { atk: 6, cooldownDelta: -0.1 },
-    summary: '+6 ATK · -0.10 s Cooldown',
+    stats: { atk: 15, cooldownDelta: -0.1 },
+    summary: '+15 ATK · -0.10 s Cooldown',
   },
   {
     id: 'clockwork_chassis',
