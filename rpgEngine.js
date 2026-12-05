@@ -933,9 +933,7 @@ export class RpgEngine {
         }
       }
     } else if (def.id === 'frost_lance') {
-      const hasEnemy = Boolean(this._getEnemyAt(targetR, targetC));
-      const hasBoss = Boolean(this.boss && this.boss.hp > 0 && this._getBossCellKindAt(targetR, targetC) === 'body');
-      valid = hasEnemy || hasBoss;
+      valid = true;
       affected.push({ r: targetR, c: targetC });
       for (const [dr, dc] of ORTHO_DIRS) {
         const nr = targetR + dr;

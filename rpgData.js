@@ -2634,10 +2634,10 @@ export const RPG_SPELLS = [
     coreCost: 2,
     cooldownSec: 6.5,
     atkMult: 1.5,
-    targetMode: 'single_target',
+    targetMode: 'any_cell',
     color: '#0ea5e9',
-    castSummary: 'Objetivo: 1 enemigo o Boss · Cruz ortogonal (+) · 150 % ATK + retraso',
-    desc: 'Impacto de 150 % de tu ATK sobre un objetivo (enemigo o Boss) y 1 casilla ortogonal a cada lado (cruz + de hasta 5 casillas), retrasando su siguiente ataque.',
+    castSummary: 'Objetivo: cualquier casilla · Cruz ortogonal (+) · 150 % ATK + retraso',
+    desc: 'Impacto de 150 % de tu ATK sobre cualquier casilla y 1 casilla ortogonal a cada lado (cruz + de hasta 5 casillas), retrasando el siguiente ataque de los objetivos.',
   },
 
   // ---- GRADO III (Bioma 3 · Nieve / Tundra) ----
