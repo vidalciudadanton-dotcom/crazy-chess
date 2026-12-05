@@ -183,6 +183,7 @@ export class RpgEngine {
       spellCastsReduceOtherCdSec: Math.max(0, Number(stats.spellCastsReduceOtherCdSec) || 0),
       comboHitsInChain: 0,
       comboRefundApplied: false,
+      aegisTimer: 0,
       invulnTimer: 0,
       moveAnim: null,
       bufferedTarget: null,
@@ -832,7 +833,9 @@ export class RpgEngine {
           nc += dc;
         }
       }
-    } else if (mode === 'self_3x3' || mode === 'self') {
+    } else if (mode === 'self') {
+      out.push({ r: p.r, c: p.c });
+    } else if (mode === 'self_3x3') {
       for (let dr = -1; dr <= 1; dr++) {
         for (let dc = -1; dc <= 1; dc++) {
           const nr = p.r + dr;
@@ -891,6 +894,7 @@ export class RpgEngine {
     const p = this.player;
     const def = slot.def;
     const affected = [];
+    const pullSquares = [];
     let valid = false;
 
     if (def.id === 'fireball') {
@@ -991,6 +995,42 @@ export class RpgEngine {
           if (inBounds(nr, nc)) affected.push({ r: nr, c: nc });
         }
       }
+    } else if (def.id === 'crystal_aegis') {
+      // Cast on player's own square; previews crystalline shield aura on player + 3x3 counter ring
+      valid = targetR === p.r && targetC === p.c;
+      affected.push({ r: p.r, c: p.c });
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          if (dr === 0 && dc === 0) continue;
+          const nr = p.r + dr;
+          const nc = p.c + dc;
+          if (inBounds(nr, nc)) pullSquares.push({ r: nr, c: nc });
+        }
+      }
+    } else if (def.id === 'x_discharge') {
+      // 5-cell diagonal X (center + 4 adjacent diagonals)
+      valid = true;
+      affected.push({ r: targetR, c: targetC });
+      for (const [dr, dc] of DIAG_DIRS) {
+        const nr = targetR + dr;
+        const nc = targetC + dc;
+        if (inBounds(nr, nc)) affected.push({ r: nr, c: nc });
+      }
+    } else if (def.id === 'arcane_singularity') {
+      // 3x3 detonation core (intense) + 5x5 outer gravity pull ring (soft)
+      valid = true;
+      for (let dr = -2; dr <= 2; dr++) {
+        for (let dc = -2; dc <= 2; dc++) {
+          const nr = targetR + dr;
+          const nc = targetC + dc;
+          if (!inBounds(nr, nc)) continue;
+          if (Math.max(Math.abs(dr), Math.abs(dc)) <= 1) {
+            affected.push({ r: nr, c: nc });
+          } else {
+            pullSquares.push({ r: nr, c: nc });
+          }
+        }
+      }
     }
 
     return {
@@ -1000,6 +1040,7 @@ export class RpgEngine {
       targetR,
       targetC,
       affectedSquares: affected,
+      pullSquares,
     };
   }
 
@@ -1043,17 +1084,75 @@ export class RpgEngine {
       });
     }
 
-    // Determine damage squares (repulse_wave & temporal_paradox exclude player's own square; ethereal_step keeps landing square if on Boss body)
+    // Determine damage squares (crystal_aegis is a defensive buff; repulse_wave & temporal_paradox exclude player's square)
     const hitSquares =
-      def.id === 'repulse_wave' || def.id === 'temporal_paradox'
-        ? preview.affectedSquares.filter((sq) => !(sq.r === p.r && sq.c === p.c))
-        : def.id === 'ethereal_step'
-          ? preview.affectedSquares.filter(
-              (sq) =>
-                !(sq.r === targetR && sq.c === targetC) ||
-                (this.boss && this.boss.hp > 0 && this._getBossCellKindAt(sq.r, sq.c) === 'body')
-            )
-          : preview.affectedSquares;
+      def.id === 'crystal_aegis'
+        ? []
+        : def.id === 'repulse_wave' || def.id === 'temporal_paradox'
+          ? preview.affectedSquares.filter((sq) => !(sq.r === p.r && sq.c === p.c))
+          : def.id === 'ethereal_step'
+            ? preview.affectedSquares.filter(
+                (sq) =>
+                  !(sq.r === targetR && sq.c === targetC) ||
+                  (this.boss && this.boss.hp > 0 && this._getBossCellKindAt(sq.r, sq.c) === 'body')
+              )
+            : preview.affectedSquares;
+
+    // Égida Cristalina: activates 3.0s crystalline shield that absorbs next hit & counter-bursts 3x3
+    if (def.id === 'crystal_aegis') {
+      p.aegisTimer = 3.0;
+      this._addEffect('floating_text', {
+        r: p.r,
+        c: p.c,
+        text: '🛡️ Égida 3s',
+        color: '#7dd3fc',
+        duration: 0.75,
+      });
+    }
+
+    // Singularidad Arcana: pull movable enemies in 5x5 one square toward center (closest-first to prevent overlap)
+    if (def.id === 'arcane_singularity') {
+      const candidates = this.enemies
+        .filter(
+          (e) =>
+            !e.knockbackImmune &&
+            e.state !== 'moving' &&
+            Math.max(Math.abs(e.r - targetR), Math.abs(e.c - targetC)) <= 2 &&
+            !(e.r === targetR && e.c === targetC)
+        )
+        .sort(
+          (a, b) =>
+            Math.hypot(a.r - targetR, a.c - targetC) - Math.hypot(b.r - targetR, b.c - targetC)
+        );
+
+      for (let i = 0; i < candidates.length; i++) {
+        const e = candidates[i];
+        const nr = e.r + Math.sign(targetR - e.r);
+        const nc = e.c + Math.sign(targetC - e.c);
+        if (
+          inBounds(nr, nc) &&
+          !(nr === p.r && nc === p.c) &&
+          !this._isSquareOccupiedByOtherEnemy(nr, nc, e.uid) &&
+          !this.iceBlocks.some((b) => b.r === nr && b.c === nc) &&
+          !(this.boss && this.boss.hp > 0 && this._getBossCellKindAt(nr, nc))
+        ) {
+          e.kbAnim = { fromR: e.r, fromC: e.c, toR: nr, toC: nc, elapsed: 0, duration: 0.16 };
+          e.r = nr;
+          e.c = nc;
+          if (e.state === 'telegraph') {
+            e.state = 'idle';
+            e.stateTimer = Math.max(0.45, e.stateTimer);
+            e.pathSquares = [];
+          }
+        }
+      }
+      if (preview.pullSquares) {
+        for (let i = 0; i < preview.pullSquares.length; i++) {
+          const sq = preview.pullSquares[i];
+          this._addEffect('spell_cell_fx', { r: sq.r, c: sq.c, color: '#7e22ce', duration: 0.3 });
+        }
+      }
+    }
 
     const hitKeys = new Set(hitSquares.map((sq) => `${sq.r},${sq.c}`));
     const outerEruptionDmg = Math.max(1, Math.ceil(p.atk * (def.outerAtkMult || 1.0)));
@@ -1326,6 +1425,9 @@ export class RpgEngine {
     }
     if (p.invulnTimer > 0) {
       p.invulnTimer = Math.max(0, p.invulnTimer - dt);
+    }
+    if (p.aegisTimer > 0) {
+      p.aegisTimer = Math.max(0, p.aegisTimer - dt);
     }
 
     // 1B. Tick active spell cooldowns
@@ -1619,9 +1721,80 @@ export class RpgEngine {
     return hz.squares.some((sq) => sq.r === r && sq.c === c);
   }
 
+  _tryConsumeAegisShield(hitR, hitC) {
+    const p = this.player;
+    if (!p || !(p.aegisTimer > 0)) return false;
+
+    // Absorb 100% of incoming hit, consume shield, grant brief i-frames, and counter-burst 3x3 for 100% ATK
+    p.aegisTimer = 0;
+    p.invulnTimer = p.hurtInvulnSec;
+    const dmg = Math.max(1, p.atk);
+
+    this._addEffect('floating_text', {
+      r: p.r,
+      c: p.c,
+      text: '🛡️ ¡Égida!',
+      color: '#7dd3fc',
+      duration: 0.75,
+    });
+
+    const bossHitCells = [];
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        const nr = p.r + dr;
+        const nc = p.c + dc;
+        if (!inBounds(nr, nc)) continue;
+        this._addEffect('spell_cell_fx', { r: nr, c: nc, color: '#38bdf8', duration: 0.38 });
+        if (dr === 0 && dc === 0) continue;
+
+        const e = this._getEnemyAt(nr, nc);
+        if (e) {
+          e.hp -= dmg;
+          e.hitFlashTimer = 0.22;
+          this._addEffect('floating_text', { r: nr, c: nc, text: `-${dmg}`, color: '#7dd3fc', duration: 0.65 });
+          if (e.hp <= 0) {
+            this.enemies = this.enemies.filter((x) => x.uid !== e.uid);
+            this.kills++;
+            this._addEffect('kill_burst', { r: nr, c: nc, duration: 0.4 });
+            if (e.onDeathExplode) this._spawnDetonatorBomb(nr, nc);
+            this.onEvent({ type: 'enemyKilled', enemy: e, r: nr, c: nc });
+          }
+        }
+        if (this.boss && this.boss.hp > 0 && this._getBossCellKindAt(nr, nc) === 'body') {
+          bossHitCells.push({ r: nr, c: nc });
+        }
+      }
+    }
+
+    if (this.boss && this.boss.hp > 0 && bossHitCells.length > 0) {
+      this.boss.hp = Math.max(0, this.boss.hp - dmg);
+      this.boss.hitFlashTimer = 0.22;
+      const anchor = bossHitCells[0];
+      this._addEffect('floating_text', { r: anchor.r, c: anchor.c, text: `-${dmg}`, color: '#7dd3fc', duration: 0.65 });
+      this.onEvent({ type: 'bossHit', boss: this.boss, dmg, r: anchor.r, c: anchor.c });
+      if (this.boss.hp <= 0) {
+        this.kills++;
+        this.boss.dangerSquares = [];
+        this.boss = null;
+        this.onEvent({ type: 'enemyKilled', r: anchor.r, c: anchor.c });
+      }
+    }
+
+    this.onEvent({ type: 'bossShieldDeflect', r: hitR, c: hitC });
+    this._ensurePlayerNotTrapped();
+
+    if (this.enemies.length === 0 && !this.boss) {
+      this.pendingDetonations = [];
+      this.status = 'victory';
+      this.onEvent({ type: 'victory', elapsedSec: this.elapsedSec, kills: this.kills });
+    }
+    return true;
+  }
+
   _damagePlayerFromHazard(hitR, hitC, label = '-1 HP') {
     const p = this.player;
     if (!p || p.invulnTimer > 0) return false;
+    if (this._tryConsumeAegisShield(hitR, hitC)) return false;
     p.hp = Math.max(0, p.hp - 1);
     p.invulnTimer = p.hurtInvulnSec;
     this._addEffect('hit_spark', { r: hitR, c: hitC, duration: 0.35 });
@@ -2009,6 +2182,7 @@ export class RpgEngine {
   _damagePlayerFromEnemy(enemy, hitR, hitC) {
     const p = this.player;
     if (!p || p.invulnTimer > 0) return false;
+    if (this._tryConsumeAegisShield(hitR, hitC)) return false;
     p.hp = Math.max(0, p.hp - enemy.atk);
     p.invulnTimer = p.hurtInvulnSec;
     this._addEffect('hit_spark', { r: hitR, c: hitC, duration: 0.35 });
@@ -2739,7 +2913,7 @@ export class RpgEngine {
 
     // 1. Check if player is inside any '!' danger square
     const playerHit = b.dangerSquares.some((sq) => sq.r === p.r && sq.c === p.c);
-    if (playerHit && p.invulnTimer <= 0) {
+    if (playerHit && p.invulnTimer <= 0 && !this._tryConsumeAegisShield(p.r, p.c)) {
       p.hp = Math.max(0, p.hp - b.atk);
       p.invulnTimer = p.hurtInvulnSec;
       this._addEffect('hit_spark', { r: p.r, c: p.c, duration: 0.36 });

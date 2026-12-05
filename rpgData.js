@@ -2549,15 +2549,26 @@ export function computeRpgPlayerStats(save) {
 }
 
 /* ==========================================================================
-   Arcane Forge — 6 Active Spells (Damage scales directly with total player ATK)
+   Arcane Forge — 12 Active Spells in 5 Grades (I–V) Unlocked by Biome Progress
    ========================================================================== */
 
+export const RPG_SPELL_TIERS = [
+  { grade: 1, roman: 'I', title: 'Grado I · Conjuros de Iniciado', subtitle: 'Disponible desde Bioma 1 · Campo' },
+  { grade: 2, roman: 'II', title: 'Grado II · Artes Elementales', subtitle: 'Desbloqueado en Bioma 2 · Desierto' },
+  { grade: 3, roman: 'III', title: 'Grado III · Maestría Superior', subtitle: 'Desbloqueado en Bioma 3 · Nieve / Tundra' },
+  { grade: 4, roman: 'IV', title: 'Grado IV · Hechicería Elemental Avanzada', subtitle: 'Desbloqueado en Biomas 4 y 5 · Volcán y Abismo' },
+  { grade: 5, roman: 'V', title: 'Grado V · Arcanos Trascendentes', subtitle: 'Desbloqueado en Bioma 6 · Ciudadela Mecánica' },
+];
+
 export const RPG_SPELLS = [
+  // ---- GRADO I (Bioma 1 · Campo) ----
   {
     id: 'fireball',
     name: 'Bola de Fuego',
     shortName: 'Bola Fuego',
     icon: '🔥',
+    grade: 1,
+    unlockBiomeIndex: 1,
     coreCost: 1,
     cooldownSec: 8.0,
     atkMult: 1.0,
@@ -2567,23 +2578,12 @@ export const RPG_SPELLS = [
     desc: 'Apuntas a cualquier casilla del tablero y detona una explosión en área 3×3 que inflige 100 % de tu ATK a enemigos y casillas de Boss.',
   },
   {
-    id: 'dimensional_slash',
-    name: 'Tajo Dimensional',
-    shortName: 'Tajo Dim.',
-    icon: '⚡',
-    coreCost: 2,
-    cooldownSec: 7.0,
-    atkMult: 1.25,
-    targetMode: 'line_dir',
-    color: '#a855f7',
-    castSummary: 'Objetivo: cualquier casilla en línea (8 dirs) · Corte hasta el borde',
-    desc: 'Pulsa cualquier casilla en línea recta (ortogonal o diagonal) desde tu posición para proyectar un corte hasta el borde del tablero con 125 % de tu ATK.',
-  },
-  {
     id: 'repulse_wave',
     name: 'Onda Repulsora',
     shortName: 'Onda Rep.',
     icon: '🌀',
+    grade: 1,
+    unlockBiomeIndex: 1,
     coreCost: 2,
     cooldownSec: 9.0,
     atkMult: 0.75,
@@ -2593,10 +2593,44 @@ export const RPG_SPELLS = [
     desc: 'Actívala pulsando cualquier casilla del 3×3 a tu alrededor; inflige 75 % de tu ATK, aplica Knockback 1 a enemigos movibles y aturde 1 s a enemigos y Bosses.',
   },
   {
+    id: 'crystal_aegis',
+    name: 'Égida Cristalina',
+    shortName: 'Égida',
+    icon: '🛡️',
+    grade: 1,
+    unlockBiomeIndex: 1,
+    coreCost: 2,
+    cooldownSec: 12.0,
+    atkMult: 1.0,
+    targetMode: 'self',
+    color: '#38bdf8',
+    castSummary: 'Objetivo: tu propia casilla · Escudo 3 s + Contraataque 3×3 (100 % ATK)',
+    desc: 'Te envuelve en un escudo cristalino durante 3 s que absorbe el próximo golpe recibido y estalla infligiendo 100 % de tu ATK a enemigos y Bosses en 3×3.',
+  },
+
+  // ---- GRADO II (Bioma 2 · Desierto) ----
+  {
+    id: 'dimensional_slash',
+    name: 'Tajo Dimensional',
+    shortName: 'Tajo Dim.',
+    icon: '⚡',
+    grade: 2,
+    unlockBiomeIndex: 2,
+    coreCost: 2,
+    cooldownSec: 7.0,
+    atkMult: 1.25,
+    targetMode: 'line_dir',
+    color: '#a855f7',
+    castSummary: 'Objetivo: cualquier casilla en línea (8 dirs) · Corte hasta el borde',
+    desc: 'Pulsa cualquier casilla en línea recta (ortogonal o diagonal) desde tu posición para proyectar un corte hasta el borde del tablero con 125 % de tu ATK.',
+  },
+  {
     id: 'frost_lance',
     name: 'Lanza de Escarcha',
     shortName: 'Lanza Esc.',
     icon: '❄️',
+    grade: 2,
+    unlockBiomeIndex: 2,
     coreCost: 2,
     cooldownSec: 6.5,
     atkMult: 1.5,
@@ -2605,11 +2639,15 @@ export const RPG_SPELLS = [
     castSummary: 'Objetivo: 1 enemigo o Boss · Cruz ortogonal (+) · 150 % ATK + retraso',
     desc: 'Impacto de 150 % de tu ATK sobre un objetivo (enemigo o Boss) y 1 casilla ortogonal a cada lado (cruz + de hasta 5 casillas), retrasando su siguiente ataque.',
   },
+
+  // ---- GRADO III (Bioma 3 · Nieve / Tundra) ----
   {
     id: 'ethereal_step',
     name: 'Paso Etéreo',
     shortName: 'Paso Etér.',
     icon: '✨',
+    grade: 3,
+    unlockBiomeIndex: 3,
     coreCost: 3,
     cooldownSec: 10.0,
     atkMult: 1.0,
@@ -2619,10 +2657,27 @@ export const RPG_SPELLS = [
     desc: 'Te teletransporta al instante hasta 3 casillas (incluso sobre casillas vulnerables de Boss) sin gastar combo ni CD de movimiento, infligiendo 100 % de tu ATK alrededor.',
   },
   {
+    id: 'x_discharge',
+    name: 'Descarga en X',
+    shortName: 'Desc. X',
+    icon: '✖️',
+    grade: 3,
+    unlockBiomeIndex: 3,
+    coreCost: 3,
+    cooldownSec: 9.0,
+    atkMult: 1.5,
+    targetMode: 'any_cell',
+    color: '#c084fc',
+    castSummary: 'Objetivo: cualquier casilla · Aspa diagonal X (5 casillas) · 150 % ATK',
+    desc: 'Descarga un rayo voltaico en forma de aspa diagonal (X) sobre la casilla elegida y sus 4 diagonales adyacentes, infligiendo 150 % de tu ATK.',
+  },
+  {
     id: 'solar_judgment',
     name: 'Juicio Solar',
     shortName: 'Juicio Sol.',
     icon: '☀️',
+    grade: 3,
+    unlockBiomeIndex: 3,
     coreCost: 4,
     cooldownSec: 14.0,
     atkMult: 2.0,
@@ -2631,12 +2686,15 @@ export const RPG_SPELLS = [
     castSummary: 'Objetivo: cualquier casilla · Cruz amplia (+) de radio 3',
     desc: 'Descarga un haz sagrado en cruz amplia (+) que inflige 200 % de tu ATK en la zona (ideal para golpear varias casillas de un Boss a la vez).',
   },
-  // 3 Advanced Spells (Biomes 4-6 Mana Cores)
+
+  // ---- GRADO IV (Biomas 4 y 5 · Volcán y Abismo) ----
   {
     id: 'seismic_eruption',
     name: 'Erupción Sísmica',
     shortName: 'Erupción',
     icon: '🌋',
+    grade: 4,
+    unlockBiomeIndex: 4,
     coreCost: 3,
     cooldownSec: 11.0,
     atkMult: 1.5,
@@ -2651,6 +2709,8 @@ export const RPG_SPELLS = [
     name: 'Marea del Leviatán',
     shortName: 'Marea Lev.',
     icon: '🌊',
+    grade: 4,
+    unlockBiomeIndex: 5,
     coreCost: 4,
     cooldownSec: 12.0,
     atkMult: 1.6,
@@ -2659,11 +2719,15 @@ export const RPG_SPELLS = [
     castSummary: 'Objetivo: cualquier fila (1×8) o columna (8×1) · 160 % ATK + KB 1',
     desc: 'Barre una fila o columna completa del tablero infligiendo 160 % de tu ATK y empujando 1 casilla a los enemigos movibles alcanzados.',
   },
+
+  // ---- GRADO V (Bioma 6 · Ciudadela Mecánica) ----
   {
     id: 'temporal_paradox',
     name: 'Paradoja Temporal',
     shortName: 'Paradoja',
     icon: '⏳',
+    grade: 5,
+    unlockBiomeIndex: 6,
     coreCost: 5,
     cooldownSec: 16.0,
     atkMult: 1.25,
@@ -2671,6 +2735,21 @@ export const RPG_SPELLS = [
     color: '#60a5fa',
     castSummary: 'Objetivo: cualquier casilla del 5×5 · Stun 1.5 s + Reinicio Combo',
     desc: 'Pulso crono 5×5 alrededor del jugador (125 % ATK) que aturde 1.5 s a todos los enemigos y Bosses en el área y reinicia al instante tus cargas de combo.',
+  },
+  {
+    id: 'arcane_singularity',
+    name: 'Singularidad Arcana',
+    shortName: 'Singular.',
+    icon: '🌌',
+    grade: 5,
+    unlockBiomeIndex: 6,
+    coreCost: 6,
+    cooldownSec: 18.0,
+    atkMult: 2.4,
+    targetMode: 'any_cell',
+    color: '#a855f7',
+    castSummary: 'Objetivo: cualquier casilla · Atrae 5×5 hacia el centro + Detona 3×3 (240 % ATK)',
+    desc: 'Pozo gravitatorio que atrae 1 casilla hacia el centro a los enemigos movibles del perímetro 5×5 y detona el núcleo 3×3 infligiendo 240 % de tu ATK.',
   },
 ];
 
@@ -2696,6 +2775,11 @@ export function craftRpgSpell(save, spellId) {
   if (!Array.isArray(save.ownedSpells)) save.ownedSpells = [];
   if (!Array.isArray(save.equippedSpells)) save.equippedSpells = [null, null, null];
   if (save.ownedSpells.includes(spell.id)) return { ok: false, reason: 'Ya forjado' };
+  const reqBiome = spell.unlockBiomeIndex || 1;
+  if (reqBiome > getHighestUnlockedBiomeIndex(save)) {
+    const bDef = RPG_BIOME_LIST.find((b) => b.index === reqBiome);
+    return { ok: false, reason: `Requiere Bioma ${reqBiome}${bDef ? `: ${bDef.name}` : ''}` };
+  }
   const cores = Number(save.manaCores) || 0;
   if (cores < spell.coreCost) return { ok: false, reason: `Faltan ${spell.coreCost - cores} 💎` };
 

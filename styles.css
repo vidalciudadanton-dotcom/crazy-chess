@@ -6711,3 +6711,27 @@ body {
   color: #fde047;
   font-family: var(--font-mono);
 }
+
+/* Arcane Forge 5-Grade Tiers & Biome Locks */
+.rpg-spell-tier-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rpg-spell-tier-badge {
+  display: inline-block;
+  padding: 2px 7px;
+  margin-right: 4px;
+  border-radius: 6px;
+  background: rgba(168, 85, 247, 0.24);
+  border: 1px solid rgba(192, 132, 252, 0.55);
+  color: #e9d5ff;
+  font-size: 0.68rem;
+  font-weight: 900;
+}
+
+.rpg-spell-card.is-spell-locked {
+  opacity: 0.62;
+  filter: grayscale(0.35);
+}

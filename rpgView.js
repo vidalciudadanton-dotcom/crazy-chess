@@ -18,6 +18,7 @@ import {
   RPG_LEVELS,
   RPG_SHOP_ITEMS,
   RPG_SPELLS,
+  RPG_SPELL_TIERS,
   RPG_UPGRADE_NODES,
   areAllRpgSpellsOwned,
   buyRpgShopItem,
@@ -477,57 +478,83 @@ export class RpgView {
     alchemyCard.querySelector('.rpg-alchemy-row')?.appendChild(alchBtn);
     root.appendChild(alchemyCard);
 
-    const grid = document.createElement('div');
-    grid.className = 'rpg-spells-grid';
+    const maxBiome = getHighestUnlockedBiomeIndex(s);
 
-    for (const spell of RPG_SPELLS) {
-      const owned = (s.ownedSpells || []).includes(spell.id);
-      const canAfford = cores >= spell.coreCost;
-      const eff = computeEffectiveSpellStats(spell, stats);
+    // 5 Grouped Grade Sections (Grado I – Grado V) with Biome Unlock Locks
+    for (const tier of RPG_SPELL_TIERS) {
+      const tierSpells = RPG_SPELLS.filter((sp) => sp.grade === tier.grade);
+      if (tierSpells.length === 0) continue;
 
-      const card = document.createElement('div');
-      card.className = `rpg-item-card rpg-spell-card ${owned ? 'is-equipped' : ''}`;
-      card.style.setProperty('--spell-accent', spell.color);
-      card.innerHTML =
-        `<div class="rpg-item-head">` +
-        `<span class="rpg-item-slot-tag">${spell.icon} ${spell.name}</span>` +
-        `<span class="rpg-mana-cost">💎 ${spell.coreCost} ${spell.coreCost === 1 ? 'Core' : 'Cores'}</span>` +
-        `</div>` +
-        `<div class="rpg-spell-metrics">` +
-        `<span>💥 Daño: <strong>${eff.damage}</strong> (${eff.atkPct}% ATK)</span>` +
-        `<span>⏱ CD: <strong>${eff.cooldownSec.toFixed(1)}s</strong></span>` +
-        `</div>` +
-        `<span class="rpg-spell-cast-tag">${spell.castSummary}</span>` +
-        `<span class="rpg-item-stat">${spell.desc}</span>`;
+      const section = document.createElement('div');
+      section.className = 'rpg-hud-card rpg-spell-tier-section';
 
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = `btn btn-sm ${owned ? 'btn-ghost' : canAfford ? 'btn-crazy' : 'btn-secondary'}`;
-      if (owned) {
-        btn.textContent = '✓ Forjado · Equipar en Inventario';
-        btn.addEventListener('click', () => {
-          soundEngine.playClick();
-          this.activeInventorySubTab = 'spells';
-          this.setHubTab('inventory');
-        });
-      } else {
-        btn.textContent = canAfford
-          ? `🔮 Forjar (💎 ${spell.coreCost})`
-          : `Faltan ${spell.coreCost - cores} 💎`;
-        btn.disabled = !canAfford;
-        btn.addEventListener('click', () => {
-          const res = craftRpgSpell(s, spell.id);
-          if (res.ok) {
-            soundEngine.playRpgVictory();
-            this.renderHub();
-          }
-        });
+      const tierUnlockedCount = tierSpells.filter((sp) => (sp.unlockBiomeIndex || 1) <= maxBiome).length;
+      const head = document.createElement('div');
+      head.className = 'rpg-world-levels-head';
+      head.innerHTML =
+        `<span class="field-label"><span class="rpg-spell-tier-badge">Grado ${tier.roman}</span> ${tier.title}</span>` +
+        `<span class="rpg-biome-badge">${tierUnlockedCount > 0 ? tier.subtitle : `🔒 ${tier.subtitle}`}</span>`;
+      section.appendChild(head);
+
+      const grid = document.createElement('div');
+      grid.className = 'rpg-spells-grid';
+
+      for (const spell of tierSpells) {
+        const owned = (s.ownedSpells || []).includes(spell.id);
+        const reqBiome = spell.unlockBiomeIndex || 1;
+        const biomeUnlocked = reqBiome <= maxBiome;
+        const reqBiomeDef = RPG_BIOME_LIST.find((b) => b.index === reqBiome);
+        const canAfford = cores >= spell.coreCost;
+        const eff = computeEffectiveSpellStats(spell, stats);
+
+        const card = document.createElement('div');
+        card.className = `rpg-item-card rpg-spell-card ${owned ? 'is-equipped' : ''} ${!biomeUnlocked && !owned ? 'is-spell-locked' : ''}`;
+        card.style.setProperty('--spell-accent', spell.color);
+        card.innerHTML =
+          `<div class="rpg-item-head">` +
+          `<span class="rpg-item-slot-tag">${!biomeUnlocked && !owned ? '🔒 ' : ''}${spell.icon} ${spell.name}</span>` +
+          `<span class="rpg-mana-cost">💎 ${spell.coreCost} ${spell.coreCost === 1 ? 'Core' : 'Cores'}</span>` +
+          `</div>` +
+          `<div class="rpg-spell-metrics">` +
+          `<span>💥 Daño: <strong>${eff.damage}</strong> (${eff.atkPct}% ATK)</span>` +
+          `<span>⏱ CD: <strong>${eff.cooldownSec.toFixed(1)}s</strong></span>` +
+          `</div>` +
+          `<span class="rpg-spell-cast-tag">${spell.castSummary}</span>` +
+          `<span class="rpg-item-stat">${spell.desc}</span>`;
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `btn btn-sm ${owned ? 'btn-ghost' : biomeUnlocked && canAfford ? 'btn-crazy' : 'btn-secondary'}`;
+        if (owned) {
+          btn.textContent = '✓ Forjado · Equipar en Inventario';
+          btn.addEventListener('click', () => {
+            soundEngine.playClick();
+            this.activeInventorySubTab = 'spells';
+            this.setHubTab('inventory');
+          });
+        } else if (!biomeUnlocked) {
+          btn.textContent = `🔒 Requiere Bioma ${reqBiome}: ${reqBiomeDef?.name || ''}`;
+          btn.disabled = true;
+        } else {
+          btn.textContent = canAfford
+            ? `🔮 Forjar (💎 ${spell.coreCost})`
+            : `Faltan ${spell.coreCost - cores} 💎`;
+          btn.disabled = !canAfford;
+          btn.addEventListener('click', () => {
+            const res = craftRpgSpell(s, spell.id);
+            if (res.ok) {
+              soundEngine.playRpgVictory();
+              this.renderHub();
+            }
+          });
+        }
+        card.appendChild(btn);
+        grid.appendChild(card);
       }
-      card.appendChild(btn);
-      grid.appendChild(card);
-    }
 
-    root.appendChild(grid);
+      section.appendChild(grid);
+      root.appendChild(section);
+    }
   }
 
   _renderUpgradesTab() {
@@ -1767,16 +1794,45 @@ export class RpgView {
         const preview = this.engine.getSpellPreview(this.aimingSpellSlot, aimSq.r, aimSq.c);
         if (preview) {
           const accent = preview.valid ? preview.spellDef.color : '#ef4444';
-          const fillOp = preview.valid ? '0.32' : '0.26';
+          // Outer soft ring (5x5 gravity pull for Singularidad Arcana / 3x3 counter aura for Égida Cristalina)
+          if (preview.pullSquares && preview.pullSquares.length > 0 && preview.valid) {
+            for (let i = 0; i < preview.pullSquares.length; i++) {
+              const sq = preview.pullSquares[i];
+              parts.push(
+                `<rect x="${sq.c * 100 + 6}" y="${sq.r * 100 + 6}" width="88" height="88" rx="9" fill="${accent}" fill-opacity="0.14" stroke="${accent}" stroke-width="3" stroke-dasharray="10 6" opacity="0.82" />`
+              );
+            }
+          }
+          const fillOp = preview.valid ? '0.34' : '0.26';
           for (let i = 0; i < preview.affectedSquares.length; i++) {
             const sq = preview.affectedSquares[i];
             const isCenter = sq.r === preview.targetR && sq.c === preview.targetC;
             parts.push(
-              `<rect x="${sq.c * 100 + 3}" y="${sq.r * 100 + 3}" width="94" height="94" rx="10" fill="${accent}" fill-opacity="${isCenter ? '0.44' : fillOp}" stroke="${accent}" stroke-width="${isCenter ? 7 : 4}" ${preview.valid ? '' : 'stroke-dasharray="12 8"'} />`
+              `<rect x="${sq.c * 100 + 3}" y="${sq.r * 100 + 3}" width="94" height="94" rx="10" fill="${accent}" fill-opacity="${isCenter ? '0.46' : fillOp}" stroke="${accent}" stroke-width="${isCenter ? 7 : 4}" ${preview.valid ? '' : 'stroke-dasharray="12 8"'} />`
             );
           }
         }
       }
+    }
+
+    // 1C. Active Égida Cristalina Shield Visual Aura around the Player
+    if (p.aegisTimer > 0) {
+      let pr = p.r;
+      let pc = p.c;
+      if (p.moveAnim) {
+        const t = easeOutCubic(p.moveAnim.elapsed / p.moveAnim.duration);
+        pr = p.moveAnim.fromR + (p.moveAnim.toR - p.moveAnim.fromR) * t;
+        pc = p.moveAnim.fromC + (p.moveAnim.toC - p.moveAnim.fromC) * t;
+      }
+      const ax = pc * 100 + 50;
+      const ay = pr * 100 + 50;
+      const pulse = 0.72 + Math.sin(this.engine.elapsedSec * 10) * 0.22;
+      parts.push(
+        `<g transform="translate(${ax.toFixed(1)} ${ay.toFixed(1)})" opacity="${pulse.toFixed(2)}">` +
+        `<polygon points="0,-46 40,-23 40,23 0,46 -40,23 -40,-23" fill="rgba(56, 189, 248, 0.24)" stroke="#7dd3fc" stroke-width="6" stroke-linejoin="round" />` +
+        `<circle r="32" fill="none" stroke="#e0f2fe" stroke-width="3" stroke-dasharray="10 6" />` +
+        `</g>`
+      );
     }
 
     // 2. Player Input Buffer pre-selected square
