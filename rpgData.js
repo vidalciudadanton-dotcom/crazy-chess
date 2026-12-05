@@ -1417,29 +1417,45 @@ export function getRpgLevelDef(levelNumber) {
 
 /**
  * Exact Economy Formula:
- * - Skill Coins (1st clear ONLY, 0 on replay):
- *   Standard = 1, Sub-Boss = 4 (1+3), Boss = 8 (1+5+2) -> 20 per Biome.
+ * - Skill Coins (1st clear ONLY, 0 on replay) — Biome-Scaled Curve (194 total across Levels 1–60):
+ *   B1: 1 std · 3 sub · 6 boss (17) | B2: 1 std · 4 sub · 8 boss (20) | B3: 2 std · 5 sub · 9 boss (30)
+ *   B4: 2 std · 6 sub · 12 boss (34) | B5: 3 std · 7 sub · 14 boss (45) | B6: 3 std · 8 sub · 16 boss (48)
  * - Gold (B = biome index 1..10):
  *   Standard = 15+5*B .. 25+8*B, Sub-Boss = 60*B, Boss = 150*B.
  *   Replay grants strictly 50% of Gold and 0 Skill Coins.
  */
+const BIOME_SKILL_COINS = {
+  1: { standard: 1, subboss: 3, boss: 6 },   // 8*1 + 3 + 6  = 17
+  2: { standard: 1, subboss: 4, boss: 8 },   // 8*1 + 4 + 8  = 20
+  3: { standard: 2, subboss: 5, boss: 9 },   // 8*2 + 5 + 9  = 30
+  4: { standard: 2, subboss: 6, boss: 12 },  // 8*2 + 6 + 12 = 34
+  5: { standard: 3, subboss: 7, boss: 14 },  // 8*3 + 7 + 14 = 45
+  6: { standard: 3, subboss: 8, boss: 16 },  // 8*3 + 8 + 16 = 48 (Total = 194)
+};
+
 export function computeLevelRewards(levelDef, isFirstClear) {
   const B = levelDef.biomeIndex || 1;
+  const coinTier = BIOME_SKILL_COINS[B] || {
+    standard: 3 + Math.floor(Math.max(0, B - 5) / 2),
+    subboss: B + 2,
+    boss: 2 * (B + 2),
+  };
+
   let fullGold = 0;
   let fullSkillCoins = 0;
 
   if (levelDef.kind === 'boss') {
     fullGold = 150 * B;
-    fullSkillCoins = 8; // 1 + 5 + 2
+    fullSkillCoins = coinTier.boss;
   } else if (levelDef.kind === 'subboss') {
     fullGold = 60 * B;
-    fullSkillCoins = 4; // 1 + 3
+    fullSkillCoins = coinTier.subboss;
   } else {
     const minGold = 15 + 5 * B;
     const maxGold = 25 + 8 * B;
     const ratio = Math.max(0, Math.min(1, (levelDef.localStep - 1) / 8));
     fullGold = Math.round(minGold + ratio * (maxGold - minGold));
-    fullSkillCoins = 1;
+    fullSkillCoins = coinTier.standard;
   }
 
   const fullManaCores =
@@ -1461,7 +1477,8 @@ export const RPG_SAVE_KEY = 'crazychess.rpg.save.v1';
 
 export function createDefaultRpgSave() {
   return {
-    version: 3,
+    version: 4,
+    skillCoinCurveVersion: 2,
     highestUnlockedLevel: 1,
     clearedLevels: [],
     gold: 0,
@@ -1528,14 +1545,35 @@ export function loadRpgSave() {
       return id && ownedSpells.includes(id) ? id : null;
     });
 
-    return {
+    let skillCoins = Math.max(0, Math.floor(Number(parsed.skillCoins) || 0));
+    const needsCoinCurveMigration = (Number(parsed.skillCoinCurveVersion) || 1) < 2 && clearedLevels.length > 0;
+    if (needsCoinCurveMigration) {
+      let expectedTotal = 0;
+      for (const lvlNum of clearedLevels) {
+        const def = getRpgLevelDef(lvlNum);
+        if (def) expectedTotal += computeLevelRewards(def, true).skillCoins;
+      }
+      let investedInTree = 0;
+      for (const node of RPG_UPGRADE_NODES) {
+        if (node.id === 'core_awakening') continue;
+        const rank = Math.min(node.maxRank, Math.max(0, Number(mergedUpgrades[node.id]) || 0));
+        for (let r = 0; r < rank; r++) investedInTree += getUpgradeNodeCost(node, r);
+      }
+      const delta = expectedTotal - (skillCoins + investedInTree);
+      if (delta > 0) {
+        skillCoins += delta;
+      }
+    }
+
+    const normalized = {
       ...base,
       ...parsed,
-      version: 3,
+      version: 4,
+      skillCoinCurveVersion: 2,
       highestUnlockedLevel: Math.max(1, Math.min(RPG_LEVELS.length, Number(parsed.highestUnlockedLevel) || 1)),
       clearedLevels,
       gold: Math.max(0, Math.floor(Number(parsed.gold) || 0)),
-      skillCoins: Math.max(0, Math.floor(Number(parsed.skillCoins) || 0)),
+      skillCoins,
       manaCores: Math.max(0, Math.floor(manaCores)),
       transmutedCores: Math.max(0, Math.floor(Number(parsed.transmutedCores) || 0)),
       equipment: {
@@ -1550,6 +1588,11 @@ export function loadRpgSave() {
       upgrades: mergedUpgrades,
       selectedBiomeId: RPG_BIOMES[parsed.selectedBiomeId] ? parsed.selectedBiomeId : 'field',
     };
+
+    if (needsCoinCurveMigration) {
+      saveRpgSave(normalized);
+    }
+    return normalized;
   } catch {
     return base;
   }
@@ -1698,7 +1741,7 @@ export const RPG_UPGRADE_NODES = [
     y: 7,
     requires: 'atk_4',
     maxRank: 2,
-    baseCost: 9,
+    baseCost: 11,
     costStep: 4,
     effect: { atk: 1 },
     desc: '+1 ATK permanente por rango (eleva el tope base del árbol hasta 8 ATK).',
@@ -1740,7 +1783,7 @@ export const RPG_UPGRADE_NODES = [
     y: 7,
     requires: 'combo_master',
     maxRank: 2,
-    baseCost: 6,
+    baseCost: 8,
     costStep: 3,
     effect: { spellCooldownMult: -0.06 },
     desc: '-6 % al Cooldown de todos los Hechizos por rango (Anillo Exterior).',
@@ -1798,7 +1841,7 @@ export const RPG_UPGRADE_NODES = [
     y: 44,
     requires: 'combo_win',
     maxRank: 1,
-    baseCost: 9,
+    baseCost: 12,
     costStep: 0,
     effect: { camelJump: true },
     desc: 'Desbloquea el salto en L largo de Camello (3×1) sobre piezas y obstáculos.',
@@ -1812,7 +1855,7 @@ export const RPG_UPGRADE_NODES = [
     y: 70,
     requires: 'combo_win',
     maxRank: 2,
-    baseCost: 6,
+    baseCost: 8,
     costStep: 3,
     effect: { cooldownDelta: -0.05, comboWindowDelta: 0.2 },
     desc: '-0.05 s al Cooldown base y +0.20 s a la ventana de Combo por rango.',
@@ -1854,7 +1897,7 @@ export const RPG_UPGRADE_NODES = [
     y: 12,
     requires: 'move_diag2',
     maxRank: 1,
-    baseCost: 10,
+    baseCost: 13,
     costStep: 0,
     effect: { orthoRange: 3 },
     desc: 'Desbloquea el salto largo de 3 casillas en línea recta ortogonal.',
@@ -1926,7 +1969,7 @@ export const RPG_UPGRADE_NODES = [
     y: 92,
     requires: 'spell_power',
     maxRank: 1,
-    baseCost: 10,
+    baseCost: 13,
     costStep: 0,
     effect: { spellRefundsComboCharge: true },
     desc: 'Al lanzar cualquier Hechizo recuperas +1 carga de Combo al instante.',
@@ -1940,7 +1983,7 @@ export const RPG_UPGRADE_NODES = [
     y: 92,
     requires: 'spell_haste',
     maxRank: 1,
-    baseCost: 10,
+    baseCost: 13,
     costStep: 0,
     effect: { spellCastsReduceOtherCdSec: 1.0 },
     desc: 'Al lanzar un Hechizo se reduce en 1.0 s el Cooldown de tus demás hechizos.',
