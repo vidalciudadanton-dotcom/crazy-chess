@@ -17,6 +17,7 @@ import {
   getRpgBiomeDef,
   getRpgBossDef,
   getRpgEnemyDef,
+  getRpgLevelDef,
 } from './rpgData.js';
 
 const MAX_DT = 0.1;
@@ -62,6 +63,8 @@ export class RpgEngine {
     this._uidSeq = 1;
     this._fxSeq = 1;
     this.arenaId = options.arenaId || 'arena_all_six';
+    this.currentLevel = null; // levelDef when playing campaign level, null in Free Arena
+    this.biomeId = 'field';
     this.playerOverrides = options.playerStats ? { ...options.playerStats } : {};
 
     this.status = 'playing'; // 'playing' | 'paused' | 'victory' | 'defeat'
@@ -74,13 +77,44 @@ export class RpgEngine {
     this.iceBlocks = []; // { uid, r, c, hp, maxHp, ttl }
     this.effects = [];
 
-    this.loadArena(this.arenaId);
+    if (options.levelNumber) {
+      this.loadLevel(options.levelNumber);
+    } else {
+      this.loadArena(this.arenaId);
+    }
+  }
+
+  loadLevel(levelNumber, playerStatsOverride = null) {
+    const levelDef = getRpgLevelDef(levelNumber);
+    this.currentLevel = levelDef;
+    this.biomeId = levelDef.biomeId;
+    const statsOverride = playerStatsOverride ? { ...playerStatsOverride } : this.playerOverrides;
+    this._setupEncounter({
+      playerStart: levelDef.playerStart,
+      spawns: levelDef.spawns,
+      bossId: levelDef.bossId,
+      statsOverride,
+    });
+    this.onEvent({ type: 'levelLoaded', level: levelDef.level, biomeId: levelDef.biomeId, hasBoss: Boolean(this.boss) });
   }
 
   loadArena(arenaId = this.arenaId) {
     const preset = getRpgArenaPreset(arenaId);
     this.arenaId = preset.id;
     this.arenaPreset = preset;
+    this.currentLevel = null;
+    const bDef = preset.bossId ? getRpgBossDef(preset.bossId) : null;
+    this.biomeId = bDef ? bDef.biomeId : 'field';
+    this._setupEncounter({
+      playerStart: preset.playerStart,
+      spawns: preset.spawns,
+      bossId: preset.bossId || null,
+      statsOverride: { ...(preset.testPlayerStats || {}), ...this.playerOverrides },
+    });
+    this.onEvent({ type: 'arenaLoaded', arenaId: preset.id, hasBoss: Boolean(this.boss) });
+  }
+
+  _setupEncounter({ playerStart, spawns = [], bossId = null, statsOverride = {} }) {
     this.status = 'playing';
     this.elapsedSec = 0;
     this.kills = 0;
@@ -91,14 +125,13 @@ export class RpgEngine {
 
     const stats = {
       ...RPG_PLAYER_BASE,
-      ...(preset.testPlayerStats || {}),
-      ...this.playerOverrides,
+      ...statsOverride,
     };
     this.player = {
       pieceType: stats.pieceType,
       name: stats.name,
-      r: preset.playerStart.r,
-      c: preset.playerStart.c,
+      r: playerStart.r,
+      c: playerStart.c,
       hp: stats.maxHp,
       maxHp: stats.maxHp,
       atk: stats.atk,
@@ -115,21 +148,20 @@ export class RpgEngine {
       inputBufferWindowSec: stats.inputBufferWindowSec,
       hurtInvulnSec: stats.hurtInvulnSec,
       invulnTimer: 0,
-      moveAnim: null, // { fromR, fromC, toR, toC, elapsed, duration, rebound }
-      bufferedTarget: null, // { r, c, ttl }
+      moveAnim: null,
+      bufferedTarget: null,
     };
 
     this.enemies = [];
     const usedSquares = new Set([`${this.player.r},${this.player.c}`]);
 
-    preset.spawns.forEach((sp, idx) => {
+    spawns.forEach((sp, idx) => {
       if (!inBounds(sp.r, sp.c)) return;
       const key = `${sp.r},${sp.c}`;
       if (usedSquares.has(key)) return;
       usedSquares.add(key);
 
       const def = getRpgEnemyDef(sp.id);
-      // Stagger initial cadences cleanly so enemies don't all telegraph on frame 1
       const initialDelay = Math.max(0.55, def.cadenceSec * (0.45 + (idx % 4) * 0.16));
       this.enemies.push({
         uid: `e_${this._uidSeq++}`,
@@ -143,26 +175,25 @@ export class RpgEngine {
         atk: def.atk,
         cadenceSec: def.cadenceSec,
         telegraphSec: def.telegraphSec,
-        travelSec: def.travelSec, // always 0.20s for standard enemies
+        travelSec: def.travelSec,
         knockbackResist: def.knockbackResist || 0,
         pattern: def.pattern,
         telegraphStyle: def.telegraphStyle,
-        griffinStepIndex: 0, // 0 = Knight (2x1), 1 = Camel (3x1)
-        state: 'idle', // 'idle' | 'telegraph' | 'moving'
+        griffinStepIndex: 0,
+        state: 'idle',
         stateTimer: initialDelay,
         fromR: sp.r,
         fromC: sp.c,
         toR: sp.r,
         toC: sp.c,
         pathSquares: [],
-        kbAnim: null, // { fromR, fromC, toR, toC, elapsed, duration }
+        kbAnim: null,
         hitFlashTimer: 0,
       });
     });
 
-    // Spawn Boss if preset defines bossId
-    if (preset.bossId) {
-      const bDef = getRpgBossDef(preset.bossId);
+    if (bossId) {
+      const bDef = getRpgBossDef(bossId);
       const biome = getRpgBiomeDef(bDef.biomeId);
       this.boss = {
         uid: `boss_${this._uidSeq++}`,
@@ -192,7 +223,7 @@ export class RpgEngine {
         visualTheme: bDef.visualTheme,
         attacks: bDef.attacks,
         attackIndex: 0,
-        phase: 'roam', // 'roam' | 'warn' | 'execute'
+        phase: 'roam',
         phaseTimer: Math.min(1.6, bDef.roamDurationSec * 0.7),
         bodyCollisionActive: true,
         activeAttack: null,
@@ -204,8 +235,6 @@ export class RpgEngine {
         hitFlashTimer: 0,
       };
     }
-
-    this.onEvent({ type: 'arenaLoaded', arenaId: preset.id, hasBoss: Boolean(this.boss) });
   }
 
   togglePause() {

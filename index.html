@@ -963,19 +963,82 @@
     </section>
 
     <!-- ================================================================
-         VIEW 7: MODO RPG CHESS (Action-RPG en Tiempo Real — Arena Fase 1)
+         VIEW 7A: HUB PRINCIPAL MODO RPG CHESS (World / Inventario / Upgrades / Shop)
          ================================================================ -->
-    <section id="view-rpg-arena" class="view" aria-label="Modo RPG Chess">
+    <section id="view-rpg-hub" class="view" aria-label="Hub de Modo RPG Chess">
+      <div class="rpg-shell rpg-hub-shell">
+        <div class="rpg-header">
+          <div>
+            <span class="party-kicker rpg-kicker">⚔️ MODO RPG CHESS</span>
+            <h1>Campaña y Cuartel General</h1>
+          </div>
+          <div class="rpg-hub-currencies">
+            <span class="rpg-currency-pill is-gold" title="Oro acumulado">🪙 <strong id="rpg-hub-gold">0</strong></span>
+            <span class="rpg-currency-pill is-coins" title="Skill Coins acumuladas">✨ <strong id="rpg-hub-coins">0</strong></span>
+            <span id="rpg-hub-progress" class="rpg-currency-pill is-progress">0/30 niveles</span>
+            <button id="btn-rpg-reset-save" class="btn btn-ghost btn-sm" type="button" title="Reiniciar progreso RPG">🗑 Reiniciar</button>
+            <button id="btn-rpg-hub-menu" class="btn btn-secondary" type="button">← Menú</button>
+          </div>
+        </div>
+
+        <!-- 4 Hub Navigation Tabs -->
+        <nav class="rpg-hub-tabs" role="tablist" aria-label="Secciones RPG">
+          <button class="rpg-hub-tab-btn is-active" data-tab="world" type="button" role="tab">🌍 World</button>
+          <button class="rpg-hub-tab-btn" data-tab="inventory" type="button" role="tab">🎒 Inventario</button>
+          <button class="rpg-hub-tab-btn" data-tab="upgrades" type="button" role="tab">🌿 Upgrades</button>
+          <button class="rpg-hub-tab-btn" data-tab="shop" type="button" role="tab">🛒 Shop</button>
+        </nav>
+
+        <!-- TAB 1: WORLD (3 Biomes · 30 Levels) -->
+        <div class="rpg-hub-panel" data-tab-panel="world">
+          <div id="rpg-biomes-grid" class="rpg-biomes-grid"></div>
+          <div class="rpg-world-levels-head">
+            <span class="field-label">Selecciona un Nivel (Nvl 5 Sub-Boss · Nvl 10 Boss de Bioma)</span>
+            <button id="btn-rpg-open-free-arena" class="btn btn-ghost btn-sm" type="button">🧪 Arena Libre (Pruebas)</button>
+          </div>
+          <div id="rpg-levels-grid" class="rpg-levels-grid"></div>
+        </div>
+
+        <!-- TAB 2: INVENTARIO (Ready for Phase 4) -->
+        <div class="rpg-hub-panel hidden" data-tab-panel="inventory">
+          <div id="rpg-inventory-root" class="rpg-placeholder-card">
+            <h2>🎒 Inventario y 4 Ranuras de Habilidades</h2>
+            <p>Aquí equiparás armas, armaduras, amuletos y tus 4 habilidades activas de combate (Fase 4).</p>
+          </div>
+        </div>
+
+        <!-- TAB 3: UPGRADES (Ready for Phase 4) -->
+        <div class="rpg-hub-panel hidden" data-tab-panel="upgrades">
+          <div id="rpg-upgrades-root" class="rpg-placeholder-card">
+            <h2>🌿 Árbol Radial de Mejoras (3 Ramas)</h2>
+            <p>Invierte tus <strong>Skill Coins ✨</strong> en las 3 ramas de progresión permanente (Fase 4).</p>
+          </div>
+        </div>
+
+        <!-- TAB 4: SHOP (Ready for Phase 4) -->
+        <div class="rpg-hub-panel hidden" data-tab-panel="shop">
+          <div id="rpg-shop-root" class="rpg-placeholder-card">
+            <h2>🛒 Tienda Dinámica por Bioma</h2>
+            <p>Gasta tu <strong>Oro 🪙</strong> en equipo y habilidades desbloqueadas según el bioma alcanzado (Fase 4).</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         VIEW 7B: MODO RPG CHESS (Combate en Tiempo Real)
+         ================================================================ -->
+    <section id="view-rpg-arena" class="view" aria-label="Combate Modo RPG Chess">
       <div class="rpg-shell">
         <div class="rpg-header">
           <div>
-            <span class="party-kicker rpg-kicker">⚔️ MODO RPG CHESS · TIEMPO REAL</span>
-            <h1>Arena de Combate</h1>
+            <span id="rpg-battle-kicker" class="party-kicker rpg-kicker">⚔️ MODO RPG CHESS · TIEMPO REAL</span>
+            <h1 id="rpg-battle-title">Arena de Combate</h1>
           </div>
           <div class="rpg-header-actions">
             <button id="btn-rpg-pause" class="btn btn-secondary" type="button">⏸ Pausar</button>
             <button id="btn-rpg-restart" class="btn btn-secondary" type="button">↻ Reiniciar</button>
-            <button id="btn-rpg-back" class="btn btn-ghost" type="button">← Menú</button>
+            <button id="btn-rpg-back" class="btn btn-ghost" type="button">← Hub RPG</button>
           </div>
         </div>
 
@@ -1008,8 +1071,9 @@
                 <h2 id="rpg-result-title">¡ARENA COMPLETADA!</h2>
                 <p id="rpg-result-sub"></p>
                 <div class="rpg-result-actions">
-                  <button id="btn-rpg-result-retry" class="btn btn-crazy" type="button">↻ Jugar de nuevo</button>
-                  <button id="btn-rpg-result-menu" class="btn btn-secondary" type="button">Menú Principal</button>
+                  <button id="btn-rpg-result-next" class="btn btn-crazy hidden" type="button">Siguiente Nivel ▶</button>
+                  <button id="btn-rpg-result-retry" class="btn btn-secondary" type="button">↻ Rejugar</button>
+                  <button id="btn-rpg-result-menu" class="btn btn-ghost" type="button">Volver al Hub</button>
                 </div>
               </div>
             </div>
@@ -1041,8 +1105,8 @@
               </p>
             </div>
 
-            <div class="rpg-hud-card">
-              <span class="field-label">Escenario de Prueba</span>
+            <div id="rpg-arena-presets-card" class="rpg-hud-card">
+              <span class="field-label">Escenario de Prueba (Arena Libre)</span>
               <div id="rpg-arena-presets-grid" class="choice-grid presets-choice-grid"></div>
             </div>
 

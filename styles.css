@@ -5777,3 +5777,287 @@ body {
     height: var(--board-size);
   }
 }
+
+/* ==========================================================================
+   RPG Hub (4 Tabs, 3 Biomes, 30-Level Grid & Ambient Biome Board Themes)
+   ========================================================================== */
+
+.rpg-hub-currencies {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.rpg-currency-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.82rem;
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+
+.rpg-currency-pill.is-gold {
+  border-color: rgba(250, 204, 21, 0.45);
+  color: #fde047;
+}
+
+.rpg-currency-pill.is-coins {
+  border-color: rgba(56, 189, 248, 0.45);
+  color: #7dd3fc;
+}
+
+.rpg-currency-pill.is-progress {
+  color: var(--text-secondary);
+}
+
+.rpg-hub-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+.rpg-hub-tab-btn {
+  min-height: 44px;
+  padding: 10px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-weight: 800;
+  font-size: clamp(0.78rem, 2vw, 0.92rem);
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+}
+
+.rpg-hub-tab-btn:hover {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+}
+
+.rpg-hub-tab-btn.is-active {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: #38bdf8;
+  color: #e0f2fe;
+}
+
+.rpg-hub-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.rpg-biomes-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.rpg-biome-card {
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+  background: var(--bg-panel);
+  border: 2px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.12s ease;
+}
+
+.rpg-biome-card:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: var(--biome-accent, #38bdf8);
+}
+
+.rpg-biome-card.is-selected {
+  border-color: var(--biome-accent, #38bdf8);
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.06), rgba(15, 17, 25, 0.95));
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35);
+}
+
+.rpg-biome-card.is-locked {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
+.rpg-biome-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.rpg-biome-icon {
+  font-size: 1.35rem;
+}
+
+.rpg-biome-badge {
+  font-size: 0.72rem;
+  font-weight: 800;
+  font-family: var(--font-mono);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--biome-accent, #e4e4e7);
+}
+
+.rpg-biome-card strong {
+  font-size: 0.96rem;
+}
+
+.rpg-biome-card span {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.rpg-world-levels-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.rpg-levels-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.rpg-level-tile {
+  width: 100%;
+  min-width: 0;
+  min-height: 92px;
+  text-align: left;
+  background: var(--bg-panel);
+  border: 2px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4px;
+  cursor: pointer;
+  transition: border-color 0.14s ease, transform 0.12s ease;
+}
+
+.rpg-level-tile:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: #38bdf8;
+}
+
+.rpg-level-tile.is-subboss {
+  border-color: rgba(245, 158, 11, 0.55);
+  background: linear-gradient(180deg, rgba(180, 83, 9, 0.2), var(--bg-panel));
+}
+
+.rpg-level-tile.is-boss {
+  border-color: rgba(239, 68, 68, 0.65);
+  background: linear-gradient(180deg, rgba(185, 28, 28, 0.24), var(--bg-panel));
+}
+
+.rpg-level-tile.is-cleared {
+  border-color: rgba(132, 204, 22, 0.75);
+}
+
+.rpg-level-tile.is-locked {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.rpg-level-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--text-muted);
+}
+
+.rpg-level-name {
+  font-size: 0.82rem;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rpg-level-reward {
+  font-size: 0.7rem;
+  font-family: var(--font-mono);
+  color: #fde047;
+}
+
+.rpg-placeholder-card {
+  background: var(--bg-panel);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: 28px 18px;
+  text-align: center;
+}
+
+.rpg-placeholder-card h2 {
+  margin: 0 0 8px;
+}
+
+.rpg-placeholder-card p {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+/* Ambient Biome Chessboard Palettes */
+#rpg-board-container[data-rpg-biome="field"] {
+  border-color: #3f6212;
+}
+#rpg-board-container[data-rpg-biome="field"] .board-square.is-light {
+  background: #dce8cf;
+}
+#rpg-board-container[data-rpg-biome="field"] .board-square.is-dark {
+  background: #658e49;
+}
+
+#rpg-board-container[data-rpg-biome="desert"] {
+  border-color: #92400e;
+}
+#rpg-board-container[data-rpg-biome="desert"] .board-square.is-light {
+  background: #f6e4c1;
+}
+#rpg-board-container[data-rpg-biome="desert"] .board-square.is-dark {
+  background: #c68642;
+}
+
+#rpg-board-container[data-rpg-biome="snow"] {
+  border-color: #0369a1;
+}
+#rpg-board-container[data-rpg-biome="snow"] .board-square.is-light {
+  background: #e2f1f8;
+}
+#rpg-board-container[data-rpg-biome="snow"] .board-square.is-dark {
+  background: #5b89a8;
+}
+
+@media (max-width: 900px) {
+  .rpg-biomes-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .rpg-levels-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .rpg-hub-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

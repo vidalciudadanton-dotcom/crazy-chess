@@ -123,29 +123,49 @@ export function getRpgEnemyDef(id) {
 export const RPG_BIOMES = {
   field: {
     id: 'field',
+    index: 1,
     name: 'Campo',
+    subtitle: 'Praderas del Reino',
+    icon: '🌿',
     levels: [1, 10],
+    unlockLevel: 1,
+    subBossId: 'siege_wall',
+    bossId: 'checkered_goliath',
     warnColor: '#ef4444',
     warnBg: 'rgba(239, 68, 68, 0.32)',
     accentColor: '#84cc16',
   },
   desert: {
     id: 'desert',
+    index: 2,
     name: 'Desierto',
+    subtitle: 'Dunas Abrasadoras',
+    icon: '🏜️',
     levels: [11, 20],
+    unlockLevel: 11,
+    subBossId: 'dune_stalker',
+    bossId: 'solar_pendulum',
     warnColor: '#f59e0b',
     warnBg: 'rgba(245, 158, 11, 0.34)',
     accentColor: '#fbbf24',
   },
   snow: {
     id: 'snow',
-    name: 'Nieve',
+    index: 3,
+    name: 'Nieve / Tundra',
+    subtitle: 'Cumbre Glacial',
+    icon: '❄️',
     levels: [21, 30],
+    unlockLevel: 21,
+    subBossId: 'frost_spire',
+    bossId: 'avalanche_sovereign',
     warnColor: '#38bdf8',
     warnBg: 'rgba(56, 189, 248, 0.34)',
     accentColor: '#7dd3fc',
   },
 };
+
+export const RPG_BIOME_LIST = Object.values(RPG_BIOMES);
 
 function makeRectCells(w, h) {
   const cells = [];
@@ -478,3 +498,422 @@ export const RPG_ARENA_PRESETS = [
 export function getRpgArenaPreset(id) {
   return RPG_ARENA_PRESETS.find((a) => a.id === id) || RPG_ARENA_PRESETS[0];
 }
+
+/* ==========================================================================
+   30-Level Campaign (3 Biomes — Scalable to 100 Levels / 10 Biomes)
+   ========================================================================== */
+
+const CAMPAIGN_FORMATIONS = {
+  // BIOME 1: CAMPO (Levels 1-10) — carefully tuned so 1-3 are cleanly beatable at base 1 HP / 1 ATK / 1.20s
+  1: {
+    name: 'Patrulla del Prado',
+    playerStart: { r: 6, c: 3 },
+    spawns: [
+      { id: 'vanguard_pawn', r: 1, c: 2 },
+      { id: 'vanguard_pawn', r: 1, c: 5 },
+    ],
+  },
+  2: {
+    name: 'Línea de Vanguardia',
+    playerStart: { r: 6, c: 4 },
+    spawns: [
+      { id: 'vanguard_pawn', r: 1, c: 1 },
+      { id: 'vanguard_pawn', r: 2, c: 4 },
+      { id: 'vanguard_pawn', r: 1, c: 6 },
+    ],
+  },
+  3: {
+    name: 'Emboscada Ecuestre',
+    playerStart: { r: 6, c: 3 },
+    spawns: [
+      { id: 'vanguard_pawn', r: 2, c: 2 },
+      { id: 'vanguard_pawn', r: 2, c: 5 },
+      { id: 'stalker_knight', r: 0, c: 6 },
+    ],
+  },
+  4: {
+    name: 'Bastión de Piedra',
+    playerStart: { r: 6, c: 4 },
+    spawns: [
+      { id: 'vanguard_pawn', r: 2, c: 3 },
+      { id: 'stalker_knight', r: 1, c: 1 },
+      { id: 'ram_rook', r: 0, c: 6 },
+    ],
+  },
+  6: {
+    name: 'Diagonales del Valle',
+    playerStart: { r: 6, c: 3 },
+    spawns: [
+      { id: 'vanguard_pawn', r: 2, c: 2 },
+      { id: 'vanguard_pawn', r: 2, c: 5 },
+      { id: 'sniper_bishop', r: 0, c: 1 },
+      { id: 'stalker_knight', r: 1, c: 6 },
+    ],
+  },
+  7: {
+    name: 'Escudo de Hierro',
+    playerStart: { r: 6, c: 4 },
+    spawns: [
+      { id: 'shield_superpawn', r: 2, c: 4 },
+      { id: 'vanguard_pawn', r: 1, c: 2 },
+      { id: 'sniper_bishop', r: 0, c: 7 },
+    ],
+  },
+  8: {
+    name: 'Caballería Real',
+    playerStart: { r: 7, c: 3 },
+    spawns: [
+      { id: 'stalker_knight', r: 1, c: 1 },
+      { id: 'stalker_knight', r: 1, c: 6 },
+      { id: 'ram_rook', r: 0, c: 4 },
+      { id: 'vanguard_pawn', r: 2, c: 3 },
+    ],
+  },
+  9: {
+    name: 'Puertas del Goliat',
+    playerStart: { r: 7, c: 4 },
+    spawns: [
+      { id: 'shield_superpawn', r: 2, c: 3 },
+      { id: 'ram_rook', r: 0, c: 0 },
+      { id: 'sniper_bishop', r: 0, c: 7 },
+      { id: 'stalker_knight', r: 1, c: 5 },
+    ],
+  },
+
+  // BIOME 2: DESIERTO (Levels 11-20)
+  11: {
+    name: 'Espejismo Inicial',
+    playerStart: { r: 6, c: 3 },
+    spawns: [
+      { id: 'stalker_knight', r: 1, c: 2 },
+      { id: 'sniper_bishop', r: 0, c: 6 },
+      { id: 'vanguard_pawn', r: 2, c: 4 },
+      { id: 'vanguard_pawn', r: 2, c: 1 },
+    ],
+  },
+  12: {
+    name: 'Tormenta de Arena',
+    playerStart: { r: 6, c: 4 },
+    spawns: [
+      { id: 'wandering_griffin', r: 1, c: 2 },
+      { id: 'vanguard_pawn', r: 2, c: 5 },
+      { id: 'ram_rook', r: 0, c: 7 },
+    ],
+  },
+  13: {
+    name: 'Caravana Blindada',
+    playerStart: { r: 7, c: 3 },
+    spawns: [
+      { id: 'shield_superpawn', r: 2, c: 3 },
+      { id: 'shield_superpawn', r: 2, c: 5 },
+      { id: 'sniper_bishop', r: 0, c: 0 },
+      { id: 'stalker_knight', r: 1, c: 6 },
+    ],
+  },
+  14: {
+    name: 'Cazadores del Oasis',
+    playerStart: { r: 7, c: 4 },
+    spawns: [
+      { id: 'wandering_griffin', r: 0, c: 1 },
+      { id: 'stalker_knight', r: 1, c: 5 },
+      { id: 'ram_rook', r: 0, c: 4 },
+      { id: 'sniper_bishop', r: 1, c: 7 },
+    ],
+  },
+  16: {
+    name: 'Alas del Desierto',
+    playerStart: { r: 7, c: 3 },
+    spawns: [
+      { id: 'wandering_griffin', r: 1, c: 1 },
+      { id: 'wandering_griffin', r: 1, c: 6 },
+      { id: 'vanguard_pawn', r: 2, c: 3 },
+      { id: 'vanguard_pawn', r: 2, c: 4 },
+    ],
+  },
+  17: {
+    name: 'Muralla de Arenisca',
+    playerStart: { r: 7, c: 4 },
+    spawns: [
+      { id: 'ram_rook', r: 0, c: 0 },
+      { id: 'ram_rook', r: 0, c: 7 },
+      { id: 'shield_superpawn', r: 2, c: 3 },
+      { id: 'sniper_bishop', r: 1, c: 5 },
+    ],
+  },
+  18: {
+    name: 'Fuego Cruzado',
+    playerStart: { r: 7, c: 3 },
+    spawns: [
+      { id: 'sniper_bishop', r: 0, c: 2 },
+      { id: 'sniper_bishop', r: 0, c: 5 },
+      { id: 'wandering_griffin', r: 1, c: 0 },
+      { id: 'stalker_knight', r: 1, c: 7 },
+      { id: 'vanguard_pawn', r: 2, c: 4 },
+    ],
+  },
+  19: {
+    name: 'Templo del Péndulo',
+    playerStart: { r: 7, c: 4 },
+    spawns: [
+      { id: 'shield_superpawn', r: 2, c: 2 },
+      { id: 'shield_superpawn', r: 2, c: 5 },
+      { id: 'wandering_griffin', r: 0, c: 3 },
+      { id: 'ram_rook', r: 0, c: 0 },
+      { id: 'sniper_bishop', r: 0, c: 7 },
+    ],
+  },
+
+  // BIOME 3: NIEVE / TUNDRA (Levels 21-30)
+  21: {
+    name: 'Frontera Helada',
+    playerStart: { r: 7, c: 3 },
+    spawns: [
+      { id: 'shield_superpawn', r: 2, c: 3 },
+      { id: 'wandering_griffin', r: 1, c: 1 },
+      { id: 'sniper_bishop', r: 0, c: 6 },
+      { id: 'ram_rook', r: 0, c: 0 },
+    ],
+  },
+  22: {
+    name: 'Ventisca Cortante',
+    playerStart: { r: 7, c: 4 },
+    spawns: [
+      { id: 'wandering_griffin', r: 1, c: 2 },
+      { id: 'wandering_griffin', r: 1, c: 5 },
+      { id: 'sniper_bishop', r: 0, c: 0 },
+      { id: 'sniper_bishop', r: 0, c: 7 },
+    ],
+  },
+  23: {
+    name: 'Falange Glacial',
+    playerStart: { r: 7, c: 3 },
+    spawns: [
+      { id: 'shield_superpawn', r: 2, c: 2 },
+      { id: 'shield_superpawn', r: 2, c: 4 },
+      { id: 'shield_superpawn', r: 2, c: 6 },
+      { id: 'ram_rook', r: 0, c: 3 },
+      { id: 'stalker_knight', r: 1, c: 0 },
+    ],
+  },
+  24: {
+    name: 'Guardia de la Aguja',
+    playerStart: { r: 7, c: 4 },
+    spawns: [
+      { id: 'wandering_griffin', r: 0, c: 1 },
+      { id: 'wandering_griffin', r: 0, c: 6 },
+      { id: 'ram_rook', r: 0, c: 3 },
+      { id: 'sniper_bishop', r: 1, c: 4 },
+      { id: 'shield_superpawn', r: 2, c: 2 },
+    ],
+  },
+  26: {
+    name: 'Paso de la Grieta',
+    playerStart: { r: 7, c: 3 },
+    spawns: [
+      { id: 'ram_rook', r: 0, c: 0 },
+      { id: 'ram_rook', r: 0, c: 7 },
+      { id: 'wandering_griffin', r: 1, c: 3 },
+      { id: 'stalker_knight', r: 1, c: 5 },
+      { id: 'shield_superpawn', r: 2, c: 4 },
+    ],
+  },
+  27: {
+    name: 'Cacería Polar',
+    playerStart: { r: 7, c: 4 },
+    spawns: [
+      { id: 'wandering_griffin', r: 0, c: 2 },
+      { id: 'wandering_griffin', r: 0, c: 5 },
+      { id: 'stalker_knight', r: 1, c: 0 },
+      { id: 'stalker_knight', r: 1, c: 7 },
+      { id: 'sniper_bishop', r: 1, c: 3 },
+    ],
+  },
+  28: {
+    name: 'Ciudadela de Escarcha',
+    playerStart: { r: 7, c: 3 },
+    spawns: [
+      { id: 'shield_superpawn', r: 2, c: 1 },
+      { id: 'shield_superpawn', r: 2, c: 6 },
+      { id: 'ram_rook', r: 0, c: 2 },
+      { id: 'ram_rook', r: 0, c: 5 },
+      { id: 'sniper_bishop', r: 0, c: 0 },
+      { id: 'wandering_griffin', r: 1, c: 4 },
+    ],
+  },
+  29: {
+    name: 'Antesala de la Avalancha',
+    playerStart: { r: 7, c: 4 },
+    spawns: [
+      { id: 'shield_superpawn', r: 2, c: 3 },
+      { id: 'shield_superpawn', r: 2, c: 5 },
+      { id: 'wandering_griffin', r: 1, c: 1 },
+      { id: 'wandering_griffin', r: 1, c: 6 },
+      { id: 'ram_rook', r: 0, c: 0 },
+      { id: 'sniper_bishop', r: 0, c: 7 },
+    ],
+  },
+};
+
+function buildCampaignLevels() {
+  const levels = [];
+  for (const biome of RPG_BIOME_LIST) {
+    const [startLvl, endLvl] = biome.levels;
+    for (let lvl = startLvl; lvl <= endLvl; lvl++) {
+      const localStep = lvl - startLvl + 1; // 1..10
+      const isSubBoss = localStep === 5;
+      const isBoss = localStep === 10;
+      const kind = isBoss ? 'boss' : isSubBoss ? 'subboss' : 'standard';
+
+      const bossId = isBoss ? biome.bossId : isSubBoss ? biome.subBossId : null;
+      const bossDef = bossId ? getRpgBossDef(bossId) : null;
+      const form = CAMPAIGN_FORMATIONS[lvl];
+
+      levels.push({
+        level: lvl,
+        localStep,
+        biomeId: biome.id,
+        biomeIndex: biome.index,
+        kind,
+        name: bossDef ? bossDef.name : form?.name || `Nivel ${lvl}`,
+        playerStart: form?.playerStart || { r: 6, c: 3 },
+        bossId,
+        spawns: bossId ? [] : form?.spawns || [{ id: 'vanguard_pawn', r: 1, c: 3 }],
+      });
+    }
+  }
+  return levels;
+}
+
+export const RPG_LEVELS = buildCampaignLevels();
+
+export function getRpgLevelDef(levelNumber) {
+  return RPG_LEVELS.find((l) => l.level === Number(levelNumber)) || RPG_LEVELS[0];
+}
+
+/**
+ * Exact Economy Formula:
+ * - Skill Coins (1st clear ONLY, 0 on replay):
+ *   Standard = 1, Sub-Boss = 4 (1+3), Boss = 8 (1+5+2) -> 20 per Biome.
+ * - Gold (B = biome index 1..10):
+ *   Standard = 15+5*B .. 25+8*B, Sub-Boss = 60*B, Boss = 150*B.
+ *   Replay grants strictly 50% of Gold and 0 Skill Coins.
+ */
+export function computeLevelRewards(levelDef, isFirstClear) {
+  const B = levelDef.biomeIndex || 1;
+  let fullGold = 0;
+  let fullSkillCoins = 0;
+
+  if (levelDef.kind === 'boss') {
+    fullGold = 150 * B;
+    fullSkillCoins = 8; // 1 + 5 + 2
+  } else if (levelDef.kind === 'subboss') {
+    fullGold = 60 * B;
+    fullSkillCoins = 4; // 1 + 3
+  } else {
+    const minGold = 15 + 5 * B;
+    const maxGold = 25 + 8 * B;
+    const ratio = Math.max(0, Math.min(1, (levelDef.localStep - 1) / 8));
+    fullGold = Math.round(minGold + ratio * (maxGold - minGold));
+    fullSkillCoins = 1;
+  }
+
+  return {
+    gold: isFirstClear ? fullGold : Math.floor(fullGold * 0.5),
+    skillCoins: isFirstClear ? fullSkillCoins : 0,
+    isFirstClear: Boolean(isFirstClear),
+  };
+}
+
+/* ==========================================================================
+   Persistent RPG Save (localStorage) & Anti-Double-Claim Protection
+   ========================================================================== */
+
+export const RPG_SAVE_KEY = 'crazychess.rpg.save.v1';
+
+export function createDefaultRpgSave() {
+  return {
+    version: 1,
+    highestUnlockedLevel: 1,
+    clearedLevels: [],
+    gold: 0,
+    skillCoins: 0,
+    equipment: {
+      weapon: null,
+      armor: null,
+      charm: null,
+    },
+    equippedSkills: [null, null, null, null],
+    ownedItems: [],
+    upgrades: {},
+    selectedBiomeId: 'field',
+  };
+}
+
+export function loadRpgSave() {
+  const base = createDefaultRpgSave();
+  try {
+    const raw = localStorage.getItem(RPG_SAVE_KEY);
+    if (!raw) return base;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return base;
+    return {
+      ...base,
+      ...parsed,
+      highestUnlockedLevel: Math.max(1, Math.min(RPG_LEVELS.length, Number(parsed.highestUnlockedLevel) || 1)),
+      clearedLevels: Array.isArray(parsed.clearedLevels)
+        ? Array.from(new Set(parsed.clearedLevels.map((n) => Number(n)).filter((n) => n >= 1 && n <= RPG_LEVELS.length)))
+        : [],
+      gold: Math.max(0, Math.floor(Number(parsed.gold) || 0)),
+      skillCoins: Math.max(0, Math.floor(Number(parsed.skillCoins) || 0)),
+      equipment: { ...base.equipment, ...(parsed.equipment || {}) },
+      equippedSkills: Array.isArray(parsed.equippedSkills)
+        ? [0, 1, 2, 3].map((i) => parsed.equippedSkills[i] ?? null)
+        : base.equippedSkills,
+      ownedItems: Array.isArray(parsed.ownedItems) ? [...parsed.ownedItems] : [],
+      upgrades: parsed.upgrades && typeof parsed.upgrades === 'object' ? { ...parsed.upgrades } : {},
+      selectedBiomeId: RPG_BIOMES[parsed.selectedBiomeId] ? parsed.selectedBiomeId : 'field',
+    };
+  } catch {
+    return base;
+  }
+}
+
+export function saveRpgSave(save) {
+  try {
+    localStorage.setItem(RPG_SAVE_KEY, JSON.stringify(save));
+  } catch {
+    // Ignore quota errors
+  }
+}
+
+export function resetRpgSave() {
+  const fresh = createDefaultRpgSave();
+  saveRpgSave(fresh);
+  return fresh;
+}
+
+export function claimLevelVictory(save, levelDef) {
+  const isFirstClear = !save.clearedLevels.includes(levelDef.level);
+  const rewards = computeLevelRewards(levelDef, isFirstClear);
+
+  if (isFirstClear) {
+    save.clearedLevels.push(levelDef.level);
+  }
+  const nextUnlock = Math.min(RPG_LEVELS.length, levelDef.level + 1);
+  if (nextUnlock > save.highestUnlockedLevel) {
+    save.highestUnlockedLevel = nextUnlock;
+  }
+
+  save.gold += rewards.gold;
+  save.skillCoins += rewards.skillCoins;
+  saveRpgSave(save);
+
+  return {
+    ...rewards,
+    unlockedBiomeId:
+      isFirstClear && levelDef.kind === 'boss' && levelDef.level < RPG_LEVELS.length
+        ? getRpgLevelDef(levelDef.level + 1).biomeId
+        : null,
+  };
+}
+

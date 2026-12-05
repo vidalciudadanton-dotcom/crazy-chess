@@ -268,6 +268,7 @@ const views = {
   partyHub: document.getElementById('view-party-hub'),
   partyPresets: document.getElementById('view-party-presets'),
   partyAnomaly: document.getElementById('view-party-anomaly'),
+  rpgHub: document.getElementById('view-rpg-hub'),
   rpgArena: document.getElementById('view-rpg-arena'),
 };
 
@@ -275,6 +276,8 @@ const rpgView = new RpgView({
   boardContainer: document.getElementById('rpg-board-container'),
   getPieceStyle: () => state.settings.pieceStyle,
   onExitToMenu: () => showView('menu'),
+  onOpenHubView: () => showView('rpgHub'),
+  onOpenBattleView: () => showView('rpgArena'),
 });
 
 const setupDialog = document.getElementById('dialog-match-setup');
@@ -4210,16 +4213,35 @@ function init() {
   });
   document.getElementById('btn-anomaly-start')?.addEventListener('click', launchPartyAnomalyMatch);
 
-  // Modo RPG Chess (Real-Time Action-RPG) Controls
+  // Modo RPG Chess (Hub + Campaign + Real-Time Battle) Controls
   document.getElementById('btn-mode-rpg')?.addEventListener('click', () => {
     soundEngine.playClick();
-    showView('rpgArena');
+    rpgView.openHub('world');
+  });
+  document.getElementById('btn-rpg-hub-menu')?.addEventListener('click', () => {
+    soundEngine.playClick();
+    rpgView.stop();
+    showView('menu');
+  });
+  document.getElementById('btn-rpg-reset-save')?.addEventListener('click', () => {
+    soundEngine.playClick();
+    if (window.confirm('¿Reiniciar todo tu progreso del Modo RPG Chess (niveles, Oro y Skill Coins)?')) {
+      rpgView.resetProgress();
+    }
+  });
+  document.querySelectorAll('.rpg-hub-tab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      soundEngine.playClick();
+      rpgView.setHubTab(btn.dataset.tab);
+    });
+  });
+  document.getElementById('btn-rpg-open-free-arena')?.addEventListener('click', () => {
+    soundEngine.playClick();
     rpgView.start('arena_all_six');
   });
   document.getElementById('btn-rpg-back')?.addEventListener('click', () => {
     soundEngine.playClick();
-    rpgView.stop();
-    showView('menu');
+    rpgView.openHub('world');
   });
   document.getElementById('btn-rpg-pause')?.addEventListener('click', () => {
     soundEngine.playClick();
@@ -4229,14 +4251,17 @@ function init() {
     soundEngine.playClick();
     rpgView.restart();
   });
+  document.getElementById('btn-rpg-result-next')?.addEventListener('click', () => {
+    soundEngine.playClick();
+    rpgView.nextLevel();
+  });
   document.getElementById('btn-rpg-result-retry')?.addEventListener('click', () => {
     soundEngine.playClick();
     rpgView.restart();
   });
   document.getElementById('btn-rpg-result-menu')?.addEventListener('click', () => {
     soundEngine.playClick();
-    rpgView.stop();
-    showView('menu');
+    rpgView.openHub('world');
   });
 
   document.getElementById('btn-resume-game').addEventListener('click', () => {

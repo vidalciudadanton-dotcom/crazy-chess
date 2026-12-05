@@ -10,7 +10,19 @@
  */
 
 import { createPieceSvgElement } from './pieces.js';
-import { RPG_ARENA_PRESETS, RPG_ENEMY_LIST } from './rpgData.js';
+import {
+  RPG_ARENA_PRESETS,
+  RPG_BIOME_LIST,
+  RPG_ENEMY_LIST,
+  RPG_LEVELS,
+  claimLevelVictory,
+  computeLevelRewards,
+  getRpgBiomeDef,
+  getRpgLevelDef,
+  loadRpgSave,
+  resetRpgSave,
+  saveRpgSave,
+} from './rpgData.js';
 import { RpgEngine } from './rpgEngine.js';
 import { soundEngine } from './soundEngine.js';
 
@@ -33,6 +45,13 @@ export class RpgView {
     this.boardContainer = options.boardContainer || null;
     this.getPieceStyle = typeof options.getPieceStyle === 'function' ? options.getPieceStyle : () => 'neo';
     this.onExitToMenu = typeof options.onExitToMenu === 'function' ? options.onExitToMenu : () => {};
+    this.onOpenBattleView = typeof options.onOpenBattleView === 'function' ? options.onOpenBattleView : () => {};
+    this.onOpenHubView = typeof options.onOpenHubView === 'function' ? options.onOpenHubView : () => {};
+
+    this.save = loadRpgSave();
+    this.activeHubTab = 'world'; // 'world' | 'inventory' | 'upgrades' | 'shop'
+    this.lastVictoryReward = null;
+    this._rewardClaimedForRun = false;
 
     this.engine = null;
     this.rafId = null;
@@ -52,19 +71,130 @@ export class RpgView {
   }
 
   /* ========================================================================
-     Lifecycle (Start / Stop / Cleanup)
+     RPG Hub Controller (World / Inventario / Upgrades / Shop + Save)
      ======================================================================== */
 
-  start(arenaId = 'arena_all_six') {
+  openHub(tab = null) {
     this.stop();
+    this.save = loadRpgSave();
+    if (tab) this.activeHubTab = tab;
+    this.onOpenHubView();
+    this.renderHub();
+  }
+
+  setHubTab(tabId) {
+    this.activeHubTab = tabId || 'world';
+    this.renderHub();
+  }
+
+  resetProgress() {
+    this.save = resetRpgSave();
+    this.activeHubTab = 'world';
+    this.renderHub();
+  }
+
+  renderHub() {
+    const s = this.save;
+    const goldEl = document.getElementById('rpg-hub-gold');
+    const coinsEl = document.getElementById('rpg-hub-coins');
+    const progEl = document.getElementById('rpg-hub-progress');
+    if (goldEl) goldEl.textContent = String(s.gold);
+    if (coinsEl) coinsEl.textContent = String(s.skillCoins);
+    if (progEl) progEl.textContent = `${s.clearedLevels.length}/${RPG_LEVELS.length} niveles`;
+
+    // Sync 4 Hub tabs
+    document.querySelectorAll('.rpg-hub-tab-btn').forEach((btn) => {
+      btn.classList.toggle('is-active', btn.dataset.tab === this.activeHubTab);
+    });
+    document.querySelectorAll('.rpg-hub-panel').forEach((panel) => {
+      panel.classList.toggle('hidden', panel.dataset.tabPanel !== this.activeHubTab);
+    });
+
+    if (this.activeHubTab === 'world') {
+      this._renderWorldTab();
+    }
+  }
+
+  _renderWorldTab() {
+    const s = this.save;
+    const biomeGrid = document.getElementById('rpg-biomes-grid');
+    if (biomeGrid) {
+      biomeGrid.replaceChildren(
+        ...RPG_BIOME_LIST.map((b) => {
+          const unlocked = s.highestUnlockedLevel >= b.unlockLevel;
+          const isSel = s.selectedBiomeId === b.id;
+          const [startL, endL] = b.levels;
+          const clearedCount = s.clearedLevels.filter((n) => n >= startL && n <= endL).length;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `rpg-biome-card ${isSel ? 'is-selected' : ''} ${!unlocked ? 'is-locked' : ''}`;
+          btn.style.setProperty('--biome-accent', b.accentColor);
+          btn.disabled = !unlocked;
+          btn.innerHTML =
+            `<div class="rpg-biome-top"><span class="rpg-biome-icon">${b.icon}</span><span class="rpg-biome-badge">${unlocked ? `${clearedCount}/10` : `🔒 Nvl ${b.unlockLevel}`}</span></div>` +
+            `<strong>Bioma ${b.index}: ${b.name}</strong>` +
+            `<span>Niveles ${startL}–${endL} · ${b.subtitle}</span>`;
+          btn.addEventListener('click', () => {
+            if (!unlocked) return;
+            soundEngine.playClick();
+            s.selectedBiomeId = b.id;
+            saveRpgSave(s);
+            this.renderHub();
+          });
+          return btn;
+        })
+      );
+    }
+
+    const activeBiome = getRpgBiomeDef(s.selectedBiomeId);
+    const levelsGrid = document.getElementById('rpg-levels-grid');
+    if (levelsGrid) {
+      const biomeLevels = RPG_LEVELS.filter((l) => l.biomeId === activeBiome.id);
+      levelsGrid.replaceChildren(
+        ...biomeLevels.map((lvl) => {
+          const unlocked = lvl.level <= s.highestUnlockedLevel;
+          const cleared = s.clearedLevels.includes(lvl.level);
+          const preview = computeLevelRewards(lvl, !cleared);
+          const icon = lvl.kind === 'boss' ? '👑' : lvl.kind === 'subboss' ? '💀' : '⚔️';
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `rpg-level-tile is-${lvl.kind} ${cleared ? 'is-cleared' : ''} ${!unlocked ? 'is-locked' : ''}`;
+          btn.disabled = !unlocked;
+          btn.innerHTML =
+            `<div class="rpg-level-head"><span class="rpg-level-num">Nvl ${lvl.level}</span><span class="rpg-level-status">${!unlocked ? '🔒' : cleared ? '✓' : icon}</span></div>` +
+            `<strong class="rpg-level-name">${lvl.name}</strong>` +
+            `<span class="rpg-level-reward">🪙 ${preview.gold}${preview.skillCoins > 0 ? ` · ✨ +${preview.skillCoins}` : ' (50%)'}</span>`;
+          btn.addEventListener('click', () => {
+            if (!unlocked) return;
+            soundEngine.playClick();
+            this.startLevel(lvl.level);
+          });
+          return btn;
+        })
+      );
+    }
+  }
+
+  /* ========================================================================
+     Lifecycle (Start Level / Start Free Arena / Stop / Cleanup)
+     ======================================================================== */
+
+  startLevel(levelNumber) {
+    this.stop();
+    this.save = loadRpgSave();
     this.activePieceStyle = this.getPieceStyle();
+    this.lastVictoryReward = null;
+    this._rewardClaimedForRun = false;
 
     this.engine = new RpgEngine({
-      arenaId,
+      levelNumber,
       onEvent: (evt) => this._handleEngineEvent(evt),
     });
 
+    this.onOpenBattleView();
+    this._applyBiomeTheme();
     this._buildBoardDom();
+    this._syncBattleHeader();
     this._renderArenaPresetButtons();
     this._renderBestiaryLegend();
     this._syncBannerOverlay();
@@ -74,6 +204,55 @@ export class RpgView {
     document.addEventListener('visibilitychange', this._boundVisibility);
     this._renderFrame();
     this.rafId = requestAnimationFrame(this._boundLoop);
+  }
+
+  start(arenaId = 'arena_all_six') {
+    this.stop();
+    this.activePieceStyle = this.getPieceStyle();
+    this.lastVictoryReward = null;
+    this._rewardClaimedForRun = false;
+
+    this.engine = new RpgEngine({
+      arenaId,
+      onEvent: (evt) => this._handleEngineEvent(evt),
+    });
+
+    this.onOpenBattleView();
+    this._applyBiomeTheme();
+    this._buildBoardDom();
+    this._syncBattleHeader();
+    this._renderArenaPresetButtons();
+    this._renderBestiaryLegend();
+    this._syncBannerOverlay();
+
+    this.isRunning = true;
+    this.lastFrameTime = performance.now();
+    document.addEventListener('visibilitychange', this._boundVisibility);
+    this._renderFrame();
+    this.rafId = requestAnimationFrame(this._boundLoop);
+  }
+
+  _applyBiomeTheme() {
+    if (!this.boardContainer || !this.engine) return;
+    this.boardContainer.dataset.rpgBiome = this.engine.biomeId || 'field';
+  }
+
+  _syncBattleHeader() {
+    const kickerEl = document.getElementById('rpg-battle-kicker');
+    const titleEl = document.getElementById('rpg-battle-title');
+    const arenaCard = document.getElementById('rpg-arena-presets-card');
+    if (!this.engine) return;
+    const lvl = this.engine.currentLevel;
+    if (lvl) {
+      const biome = getRpgBiomeDef(lvl.biomeId);
+      if (kickerEl) kickerEl.textContent = `${biome.icon} BIOMA ${biome.index}: ${biome.name.toUpperCase()} · NIVEL ${lvl.level}`;
+      if (titleEl) titleEl.textContent = lvl.name;
+      if (arenaCard) arenaCard.classList.add('hidden');
+    } else {
+      if (kickerEl) kickerEl.textContent = '⚔️ MODO RPG CHESS · ARENA LIBRE';
+      if (titleEl) titleEl.textContent = this.engine.arenaPreset?.name || 'Arena de Combate';
+      if (arenaCard) arenaCard.classList.remove('hidden');
+    }
   }
 
   stop() {
@@ -96,14 +275,32 @@ export class RpgView {
       this.start(arenaId || 'arena_all_six');
       return;
     }
-    const targetArena = arenaId || this.engine.arenaId;
+    this.lastVictoryReward = null;
+    this._rewardClaimedForRun = false;
     this.activePieceStyle = this.getPieceStyle();
-    this.engine.loadArena(targetArena);
+    if (!arenaId && this.engine.currentLevel) {
+      this.engine.loadLevel(this.engine.currentLevel.level);
+    } else {
+      const targetArena = arenaId || this.engine.arenaId;
+      this.engine.loadArena(targetArena);
+    }
+    this._applyBiomeTheme();
+    this._syncBattleHeader();
     this._clearEntityNodes();
     this._renderArenaPresetButtons();
     this._syncBannerOverlay();
     this.lastFrameTime = performance.now();
     this._renderFrame();
+  }
+
+  nextLevel() {
+    if (!this.engine?.currentLevel) return;
+    const nextNum = this.engine.currentLevel.level + 1;
+    if (nextNum <= RPG_LEVELS.length) {
+      this.startLevel(nextNum);
+    } else {
+      this.openHub('world');
+    }
   }
 
   togglePause() {
@@ -181,6 +378,14 @@ export class RpgView {
         break;
       case 'victory':
         soundEngine.playRpgVictory();
+        if (this.engine.currentLevel && !this._rewardClaimedForRun) {
+          this._rewardClaimedForRun = true;
+          this.lastVictoryReward = claimLevelVictory(this.save, this.engine.currentLevel);
+          if (this.lastVictoryReward.unlockedBiomeId) {
+            this.save.selectedBiomeId = this.lastVictoryReward.unlockedBiomeId;
+            saveRpgSave(this.save);
+          }
+        }
         this._syncBannerOverlay();
         break;
       case 'defeat':
@@ -776,14 +981,31 @@ export class RpgView {
     const overlay = document.getElementById('rpg-result-overlay');
     const titleEl = document.getElementById('rpg-result-title');
     const subEl = document.getElementById('rpg-result-sub');
+    const nextBtn = document.getElementById('btn-rpg-result-next');
     if (!overlay || !this.engine) return;
 
     if (this.engine.status === 'victory') {
       overlay.classList.remove('hidden');
       overlay.dataset.outcome = 'victory';
-      if (titleEl) titleEl.textContent = '¡ARENA COMPLETADA!';
+      const lvl = this.engine.currentLevel;
+      const rew = this.lastVictoryReward;
+      if (titleEl) {
+        titleEl.textContent = lvl ? `¡NIVEL ${lvl.level} COMPLETADO!` : '¡ARENA COMPLETADA!';
+      }
       if (subEl) {
-        subEl.textContent = `Derrotaste a ${this.engine.kills} enemigos en ${this.engine.elapsedSec.toFixed(1)} s.`;
+        if (lvl && rew) {
+          const coinsTxt = rew.skillCoins > 0 ? ` · ✨ +${rew.skillCoins} Skill Coins` : ' · Repetición (50% Oro)';
+          const unlockTxt = rew.unlockedBiomeId
+            ? ` · ¡Nuevo Bioma desbloqueado!`
+            : '';
+          subEl.textContent = `🪙 +${rew.gold} Oro${coinsTxt}${unlockTxt}`;
+        } else {
+          subEl.textContent = `Derrotaste a ${this.engine.kills} enemigos en ${this.engine.elapsedSec.toFixed(1)} s.`;
+        }
+      }
+      if (nextBtn) {
+        const hasNext = Boolean(lvl && lvl.level < RPG_LEVELS.length);
+        nextBtn.classList.toggle('hidden', !hasNext);
       }
     } else if (this.engine.status === 'defeat') {
       overlay.classList.remove('hidden');
@@ -792,6 +1014,7 @@ export class RpgView {
       if (subEl) {
         subEl.textContent = `Sobreviviste ${this.engine.elapsedSec.toFixed(1)} s · Bajas: ${this.engine.kills}.`;
       }
+      if (nextBtn) nextBtn.classList.add('hidden');
     } else {
       overlay.classList.add('hidden');
     }
