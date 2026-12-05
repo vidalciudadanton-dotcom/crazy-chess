@@ -2028,7 +2028,7 @@ export class RpgView {
         `<circle cx="${cx + 114}" cy="${cy + 50}" r="14" fill="#ffffff" opacity="0.85" />` +
         `</g>`
       );
-    } else {
+    } else if (b.visualTheme === 'avalanche_sovereign') {
       // 6. Nvl 30 — EL SOBERANO DE LA AVALANCHA (4x3): Armored Frost King Titan + Jagged Crown + Colossal Two-Handed Ice Blade
       out.push(
         // Heavy frost-rimmed pauldrons & armored chest
