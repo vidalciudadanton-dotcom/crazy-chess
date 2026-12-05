@@ -862,6 +862,9 @@ export function loadRpgSave() {
       mergedUpgrades.step_tempo = Math.max(Number(mergedUpgrades.step_tempo) || 0, 1);
       delete mergedUpgrades.kb_1;
     }
+    if ('atk_3' in mergedUpgrades) {
+      delete mergedUpgrades.atk_3;
+    }
     return {
       ...base,
       ...parsed,
@@ -1008,20 +1011,6 @@ export const RPG_UPGRADE_NODES = [
     costStep: 3,
     effect: { atk: 1 },
     desc: '+1 ATK permanente por rango para el midgame (Bioma 2).',
-  },
-  {
-    id: 'atk_3',
-    name: 'Furia Soberana',
-    branch: 'power',
-    icon: '👑',
-    x: 10,
-    y: 9,
-    requires: 'atk_2',
-    maxRank: 2,
-    baseCost: 10,
-    costStep: 4,
-    effect: { atk: 2 },
-    desc: '+2 ATK permanentes por rango para el lategame (Bioma 3).',
   },
   {
     id: 'tempo_edge',
