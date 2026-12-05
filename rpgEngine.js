@@ -81,6 +81,7 @@ export class RpgEngine {
     this.enemies = [];
     this.boss = null;
     this.frozenTiles = new Map(); // "r,c" -> { r, c, ttl }
+    this.playerEmberTiles = new Map(); // "r,c" -> { r, c, ttl, tickTimer, dmg } from Erupción Sísmica
     this.iceBlocks = []; // { uid, r, c, hp, maxHp, ttl }
     this.pendingDetonations = []; // { uid, r, c, timer, duration } from Peón Detonador
     this.hazardState = null; // Biome 4/5/6 periodic board hazards
@@ -138,6 +139,7 @@ export class RpgEngine {
     this.kills = 0;
     this.effects = [];
     this.frozenTiles = new Map();
+    this.playerEmberTiles = new Map();
     this.iceBlocks = [];
     this.pendingDetonations = [];
     this.hazardState = this._createInitialHazardState(this.biomeId);
@@ -168,11 +170,17 @@ export class RpgEngine {
       moveDurationSec: stats.moveDurationSec,
       inputBufferWindowSec: stats.inputBufferWindowSec,
       hurtInvulnSec: stats.hurtInvulnSec,
-      orthoRange: Number(stats.orthoRange) >= 2 ? 2 : 1,
+      orthoRange: Number(stats.orthoRange) >= 3 ? 3 : Number(stats.orthoRange) >= 2 ? 2 : 1,
       diagRange: Number(stats.diagRange) >= 2 ? 2 : 1,
+      camelJump: Boolean(stats.camelJump),
       iceImmune: Boolean(stats.iceImmune),
+      magmaImmune: Boolean(stats.magmaImmune),
       relicFrostCombo: Boolean(stats.relicFrostCombo),
+      relicMagmaPulse: Boolean(stats.relicMagmaPulse),
       comboFinishCdRefundSec: Math.max(0, Number(stats.comboFinishCdRefundSec) || 0),
+      comboFinishSpellCdRefundSec: Math.max(0, Number(stats.comboFinishSpellCdRefundSec) || 0),
+      spellRefundsComboCharge: Boolean(stats.spellRefundsComboCharge),
+      spellCastsReduceOtherCdSec: Math.max(0, Number(stats.spellCastsReduceOtherCdSec) || 0),
       comboHitsInChain: 0,
       comboRefundApplied: false,
       invulnTimer: 0,
@@ -317,12 +325,14 @@ export class RpgEngine {
       const nc = baseC + dc;
       if (inBounds(nr, nc)) out.push({ r: nr, c: nc });
     }
-    // Unlocked 2-square orthogonal jumps (Zancada Real)
+    // Unlocked 2-square & 3-square orthogonal jumps (Zancada Real / Embiste de Torre)
     if (this.player.orthoRange >= 2) {
-      for (const [dr, dc] of ORTHO_DIRS) {
-        const nr = baseR + dr * 2;
-        const nc = baseC + dc * 2;
-        if (inBounds(nr, nc)) out.push({ r: nr, c: nc });
+      for (let dist = 2; dist <= this.player.orthoRange; dist++) {
+        for (const [dr, dc] of ORTHO_DIRS) {
+          const nr = baseR + dr * dist;
+          const nc = baseC + dc * dist;
+          if (inBounds(nr, nc)) out.push({ r: nr, c: nc });
+        }
       }
     }
     // Unlocked 2-square diagonal jumps (Corte Diagonal)
@@ -330,6 +340,14 @@ export class RpgEngine {
       for (const [dr, dc] of DIAG_DIRS) {
         const nr = baseR + dr * 2;
         const nc = baseC + dc * 2;
+        if (inBounds(nr, nc)) out.push({ r: nr, c: nc });
+      }
+    }
+    // Unlocked Camel jump 3x1 (Salto de Camello)
+    if (this.player.camelJump) {
+      for (const [dr, dc] of CAMEL_DELTAS) {
+        const nr = baseR + dr;
+        const nc = baseC + dc;
         if (inBounds(nr, nc)) out.push({ r: nr, c: nc });
       }
     }
@@ -341,10 +359,14 @@ export class RpgEngine {
     const dr = Math.abs(toR - refR);
     const dc = Math.abs(toC - refC);
     if (Math.max(dr, dc) === 1) return true;
-    if (this.player?.orthoRange >= 2 && ((dr === 2 && dc === 0) || (dr === 0 && dc === 2))) {
+    const oRange = this.player?.orthoRange || 1;
+    if (oRange >= 2 && ((dc === 0 && dr >= 2 && dr <= oRange) || (dr === 0 && dc >= 2 && dc <= oRange))) {
       return true;
     }
     if (this.player?.diagRange >= 2 && dr === 2 && dc === 2) {
+      return true;
+    }
+    if (this.player?.camelJump && ((dr === 3 && dc === 1) || (dr === 1 && dc === 3))) {
       return true;
     }
     return false;
@@ -691,25 +713,96 @@ export class RpgEngine {
 
   _tryApplyComboFinishRefund(r, c) {
     const p = this.player;
-    if (
-      !p ||
-      p.comboRefundApplied ||
-      p.comboFinishCdRefundSec <= 0 ||
-      p.comboHitsInChain < 2 ||
-      p.comboWindowTimer > 0 ||
-      p.cooldownTimer <= 0
-    ) {
+    if (!p || p.comboRefundApplied || p.comboWindowTimer > 0 || p.cooldownTimer <= 0) {
       return;
     }
-    p.cooldownTimer = Math.max(0.25, Number((p.cooldownTimer - p.comboFinishCdRefundSec).toFixed(3)));
-    p.comboRefundApplied = true;
-    this._addEffect('floating_text', {
-      r,
-      c,
-      text: `-${p.comboFinishCdRefundSec.toFixed(2)}s CD`,
-      color: '#7dd3fc',
-      duration: 0.65,
-    });
+
+    let triggered = false;
+
+    // 1. Movement CD refund on combo 2+ (Amuleto del Espejismo / Núcleo de Escarcha Eterna)
+    if (p.comboFinishCdRefundSec > 0 && p.comboHitsInChain >= 2) {
+      p.cooldownTimer = Math.max(0.25, Number((p.cooldownTimer - p.comboFinishCdRefundSec).toFixed(3)));
+      triggered = true;
+      this._addEffect('floating_text', {
+        r,
+        c,
+        text: `-${p.comboFinishCdRefundSec.toFixed(2)}s CD`,
+        color: '#7dd3fc',
+        duration: 0.65,
+      });
+    }
+
+    // 2. Corazón de Magma Forjado: fiery 3x3 pulse when closing a combo of 3+ hits
+    if (p.relicMagmaPulse && p.comboHitsInChain >= 3) {
+      const pulseDmg = Math.max(1, Math.ceil(p.atk * 0.5));
+      triggered = true;
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          const nr = p.r + dr;
+          const nc = p.c + dc;
+          if (!inBounds(nr, nc) || (dr === 0 && dc === 0)) continue;
+          this._addEffect('spell_cell_fx', { r: nr, c: nc, color: '#f97316', duration: 0.34 });
+          const e = this._getEnemyAt(nr, nc);
+          if (e) {
+            e.hp -= pulseDmg;
+            e.hitFlashTimer = 0.2;
+            this._addEffect('floating_text', { r: nr, c: nc, text: `🔥-${pulseDmg}`, color: '#fb923c', duration: 0.6 });
+            if (e.hp <= 0) {
+              this.enemies = this.enemies.filter((x) => x.uid !== e.uid);
+              this.kills++;
+              this._addEffect('kill_burst', { r: nr, c: nc, duration: 0.38 });
+              if (e.onDeathExplode) this._spawnDetonatorBomb(nr, nc);
+              this.onEvent({ type: 'enemyKilled', enemy: e, r: nr, c: nc });
+            }
+          }
+        }
+      }
+      if (this.boss && this.boss.hp > 0) {
+        const nearBoss = Math.hypot(p.c - (this.boss.x + this.boss.width / 2), p.r - (this.boss.y + this.boss.height / 2)) <= Math.max(this.boss.width, this.boss.height) + 0.6;
+        if (nearBoss) {
+          this.boss.hp = Math.max(0, this.boss.hp - pulseDmg);
+          this.boss.hitFlashTimer = 0.2;
+          this._addEffect('floating_text', { r, c, text: `🔥-${pulseDmg}`, color: '#fb923c', duration: 0.65 });
+          if (this.boss.hp <= 0) {
+            this.kills++;
+            this.boss.dangerSquares = [];
+            this.boss = null;
+            this.onEvent({ type: 'enemyKilled', r, c });
+          }
+        }
+      }
+      if (this.enemies.length === 0 && !this.boss) {
+        this.pendingDetonations = [];
+        this.status = 'victory';
+        this.onEvent({ type: 'victory', elapsedSec: this.elapsedSec, kills: this.kills });
+      }
+    }
+
+    // 3. Cronómetro Perpetuo del Arquitecto: reduce active spell cooldowns by 0.5s on combo close
+    if (p.comboFinishSpellCdRefundSec > 0 && p.comboHitsInChain >= 2) {
+      let reduced = false;
+      for (let i = 0; i < this.spellSlots.length; i++) {
+        const s = this.spellSlots[i];
+        if (s && s.cooldownTimer > 0) {
+          s.cooldownTimer = Math.max(0, s.cooldownTimer - p.comboFinishSpellCdRefundSec);
+          reduced = true;
+        }
+      }
+      if (reduced) {
+        triggered = true;
+        this._addEffect('floating_text', {
+          r,
+          c,
+          text: `⏳ -${p.comboFinishSpellCdRefundSec.toFixed(1)}s Hech.`,
+          color: '#fde047',
+          duration: 0.65,
+        });
+      }
+    }
+
+    if (triggered) {
+      p.comboRefundApplied = true;
+    }
   }
 
   /* ========================================================================
@@ -742,6 +835,14 @@ export class RpgEngine {
     } else if (mode === 'self_3x3' || mode === 'self') {
       for (let dr = -1; dr <= 1; dr++) {
         for (let dc = -1; dc <= 1; dc++) {
+          const nr = p.r + dr;
+          const nc = p.c + dc;
+          if (inBounds(nr, nc)) out.push({ r: nr, c: nc });
+        }
+      }
+    } else if (mode === 'self_5x5') {
+      for (let dr = -2; dr <= 2; dr++) {
+        for (let dc = -2; dc <= 2; dc++) {
           const nr = p.r + dr;
           const nc = p.c + dc;
           if (inBounds(nr, nc)) out.push({ r: nr, c: nc });
@@ -857,6 +958,39 @@ export class RpgEngine {
           if (inBounds(nr, nc)) affected.push({ r: nr, c: nc });
         }
       }
+    } else if (def.id === 'seismic_eruption') {
+      // 3x3 + extended orthogonal cross (±2) = up to 13 squares
+      valid = true;
+      const seen = new Set();
+      const pushUnique = (r, c) => {
+        if (inBounds(r, c) && !seen.has(`${r},${c}`)) {
+          seen.add(`${r},${c}`);
+          affected.push({ r, c });
+        }
+      };
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) pushUnique(targetR + dr, targetC + dc);
+      }
+      for (const [dr, dc] of ORTHO_DIRS) pushUnique(targetR + dr * 2, targetC + dc * 2);
+    } else if (def.id === 'leviathan_tide') {
+      // Full row (1x8) or full column (8x1) based on cursor alignment relative to player
+      valid = true;
+      const chooseRow = Math.abs(targetR - p.r) >= Math.abs(targetC - p.c);
+      if (chooseRow) {
+        for (let c = 0; c < 8; c++) affected.push({ r: targetR, c });
+      } else {
+        for (let r = 0; r < 8; r++) affected.push({ r, c: targetC });
+      }
+    } else if (def.id === 'temporal_paradox') {
+      // 5x5 chrono pulse centered on player, castable from any square inside the 5x5
+      valid = Math.max(Math.abs(targetR - p.r), Math.abs(targetC - p.c)) <= 2;
+      for (let dr = -2; dr <= 2; dr++) {
+        for (let dc = -2; dc <= 2; dc++) {
+          const nr = p.r + dr;
+          const nc = p.c + dc;
+          if (inBounds(nr, nc)) affected.push({ r: nr, c: nc });
+        }
+      }
     }
 
     return {
@@ -909,9 +1043,9 @@ export class RpgEngine {
       });
     }
 
-    // Determine damage squares (repulse_wave excludes player's own square; ethereal_step keeps landing square if on Boss body)
+    // Determine damage squares (repulse_wave & temporal_paradox exclude player's own square; ethereal_step keeps landing square if on Boss body)
     const hitSquares =
-      def.id === 'repulse_wave'
+      def.id === 'repulse_wave' || def.id === 'temporal_paradox'
         ? preview.affectedSquares.filter((sq) => !(sq.r === p.r && sq.c === p.c))
         : def.id === 'ethereal_step'
           ? preview.affectedSquares.filter(
@@ -922,6 +1056,62 @@ export class RpgEngine {
           : preview.affectedSquares;
 
     const hitKeys = new Set(hitSquares.map((sq) => `${sq.r},${sq.c}`));
+    const outerEruptionDmg = Math.max(1, Math.ceil(p.atk * (def.outerAtkMult || 1.0)));
+
+    // Erupción Sísmica leaves 2.0s friendly ember tiles that burn enemies
+    if (def.id === 'seismic_eruption') {
+      const emberDmg = Math.max(1, Math.ceil(p.atk * 0.5));
+      for (let i = 0; i < preview.affectedSquares.length; i++) {
+        const sq = preview.affectedSquares[i];
+        this.playerEmberTiles.set(`${sq.r},${sq.c}`, {
+          r: sq.r,
+          c: sq.c,
+          ttl: 2.0,
+          tickTimer: 0.65,
+          dmg: emberDmg,
+        });
+      }
+    }
+
+    // Paradoja Temporal resets Combo Charges to full immediately
+    if (def.id === 'temporal_paradox') {
+      p.comboChargesLeft = p.comboCharges;
+      p.comboWindowTimer = p.comboWindowSec;
+      p.cooldownTimer = 0;
+      p.microPauseTimer = 0;
+      this._addEffect('floating_text', {
+        r: p.r,
+        c: p.c,
+        text: '⏳ Combo Reset!',
+        color: '#93c5fd',
+        duration: 0.75,
+      });
+    }
+
+    // Arcane Tree Passive 1: Resonancia de Combo (+1 combo charge on spell cast)
+    if (p.spellRefundsComboCharge && def.id !== 'temporal_paradox') {
+      p.comboChargesLeft = Math.min(p.comboCharges, (p.comboChargesLeft || 0) + 1);
+      p.comboWindowTimer = Math.max(p.comboWindowTimer, p.comboWindowSec);
+      p.cooldownTimer = 0;
+      this._addEffect('floating_text', {
+        r: p.r,
+        c: p.c,
+        text: '⚡ +1 Combo',
+        color: '#fde047',
+        duration: 0.65,
+      });
+    }
+
+    // Arcane Tree Passive 2: Sinergia Arcana (-1.0s CD on other spell slots)
+    if (p.spellCastsReduceOtherCdSec > 0) {
+      for (let i = 0; i < this.spellSlots.length; i++) {
+        if (i === slotIndex) continue;
+        const other = this.spellSlots[i];
+        if (other && other.cooldownTimer > 0) {
+          other.cooldownTimer = Math.max(0, other.cooldownTimer - p.spellCastsReduceOtherCdSec);
+        }
+      }
+    }
 
     // Break any Ice Blocks caught in spell AoE
     for (let i = this.iceBlocks.length - 1; i >= 0; i--) {
@@ -936,13 +1126,17 @@ export class RpgEngine {
     const enemiesToHit = this.enemies.filter((e) => hitKeys.has(`${e.r},${e.c}`));
     for (let i = 0; i < enemiesToHit.length; i++) {
       const e = enemiesToHit[i];
-      e.hp -= dmg;
+      const appliedDmg =
+        def.id === 'seismic_eruption' && !(e.r === targetR && e.c === targetC)
+          ? outerEruptionDmg
+          : dmg;
+      e.hp -= appliedDmg;
       e.hitFlashTimer = 0.24;
       this._addEffect('hit_spark', { r: e.r, c: e.c, duration: 0.28 });
       this._addEffect('floating_text', {
         r: e.r,
         c: e.c,
-        text: `-${dmg}`,
+        text: `-${appliedDmg}`,
         color: def.color,
         duration: 0.68,
       });
@@ -1006,6 +1200,29 @@ export class RpgEngine {
             color: '#fde047',
             duration: 0.72,
           });
+        } else if (def.id === 'leviathan_tide' && !e.knockbackImmune) {
+          const isRowSweep = Math.abs(targetR - p.r) >= Math.abs(targetC - p.c);
+          const dr = isRowSweep ? (e.r >= p.r ? 1 : -1) : 0;
+          const dc = isRowSweep ? 0 : (e.c >= p.c ? 1 : -1);
+          const nr = e.r + dr;
+          const nc = e.c + dc;
+          if (
+            inBounds(nr, nc) &&
+            !this._isSquareOccupiedByOtherEnemy(nr, nc, e.uid) &&
+            !this._isSquareReservedByOtherEnemy(nr, nc, e.uid) &&
+            !this.iceBlocks.some((b) => b.r === nr && b.c === nc)
+          ) {
+            e.kbAnim = { fromR: e.r, fromC: e.c, toR: nr, toC: nc, elapsed: 0, duration: 0.16 };
+            e.r = nr;
+            e.c = nc;
+            e.state = 'idle';
+            e.stateTimer = Math.max(0.65, e.cadenceSec * 0.5);
+            e.pathSquares = [];
+            this._addEffect('floating_text', { r: nr, c: nc, text: '🌊 KB!', color: '#22d3ee', duration: 0.6 });
+          }
+        } else if (def.id === 'temporal_paradox') {
+          e.stunTimer = Math.max(e.stunTimer || 0, 1.5);
+          this._addEffect('floating_text', { r: e.r, c: e.c, text: '⏳ Stun 1.5s!', color: '#93c5fd', duration: 0.75 });
         }
       }
     }
@@ -1039,6 +1256,15 @@ export class RpgEngine {
             text: '💫 Stun 1s!',
             color: '#fde047',
             duration: 0.75,
+          });
+        } else if (def.id === 'temporal_paradox' && this.boss.hp > 0) {
+          this.boss.stunTimer = Math.max(this.boss.stunTimer || 0, 1.5);
+          this._addEffect('floating_text', {
+            r: anchor.r,
+            c: anchor.c,
+            text: '⏳ Stun 1.5s!',
+            color: '#93c5fd',
+            duration: 0.8,
           });
         }
         this.onEvent({ type: 'bossHit', boss: this.boss, dmg: totalBossDmg, r: anchor.r, c: anchor.c });
@@ -1242,6 +1468,33 @@ export class RpgEngine {
       tile.ttl -= dt;
       if (tile.ttl <= 0) this.frozenTiles.delete(key);
     }
+    for (const [key, ember] of this.playerEmberTiles.entries()) {
+      ember.ttl -= dt;
+      ember.tickTimer -= dt;
+      if (ember.tickTimer <= 0) {
+        ember.tickTimer = 0.65;
+        const e = this._getEnemyAt(ember.r, ember.c);
+        if (e) {
+          e.hp -= ember.dmg;
+          e.hitFlashTimer = 0.16;
+          this._addEffect('floating_text', { r: e.r, c: e.c, text: `🔥-${ember.dmg}`, color: '#fb923c', duration: 0.55 });
+          if (e.hp <= 0) {
+            this.enemies = this.enemies.filter((x) => x.uid !== e.uid);
+            this.kills++;
+            this._addEffect('kill_burst', { r: e.r, c: e.c, duration: 0.38 });
+            if (e.onDeathExplode) this._spawnDetonatorBomb(e.r, e.c);
+            this.onEvent({ type: 'enemyKilled', enemy: e, r: e.r, c: e.c });
+            if (this.enemies.length === 0 && !this.boss) {
+              this.pendingDetonations = [];
+              this.status = 'victory';
+              this.onEvent({ type: 'victory', elapsedSec: this.elapsedSec, kills: this.kills });
+              return;
+            }
+          }
+        }
+      }
+      if (ember.ttl <= 0) this.playerEmberTiles.delete(key);
+    }
     for (let i = this.iceBlocks.length - 1; i >= 0; i--) {
       this.iceBlocks[i].ttl -= dt;
       if (this.iceBlocks[i].ttl <= 0) this.iceBlocks.splice(i, 1);
@@ -1360,6 +1613,7 @@ export class RpgEngine {
   }
 
   _isMagmaActiveAt(r, c) {
+    if (this.player?.magmaImmune) return false;
     const hz = this.hazardState;
     if (!hz || hz.type !== 'volcano' || hz.phase !== 'active') return false;
     return hz.squares.some((sq) => sq.r === r && sq.c === c);

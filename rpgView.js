@@ -197,12 +197,15 @@ export class RpgView {
       return;
     }
 
-    const rangeLabel =
-      stats.orthoRange >= 2 && stats.diagRange >= 2
-        ? '2× Recta y Diag.'
-        : stats.orthoRange >= 2
-          ? '2× Recta + 1× Diag.'
-          : '1× (8 dirs)';
+    const baseRangeLabel =
+      stats.orthoRange >= 3
+        ? '3× Recta · 2× Diag.'
+        : stats.orthoRange >= 2 && stats.diagRange >= 2
+          ? '2× Recta y Diag.'
+          : stats.orthoRange >= 2
+            ? '2× Recta + 1× Diag.'
+            : '1× (8 dirs)';
+    const rangeLabel = stats.camelJump ? `${baseRangeLabel} + 🐪` : baseRangeLabel;
     const spellCdPct = Math.round((1 - stats.spellCooldownMult) * 100);
 
     // 1. Live Hero Stats Summary Card
@@ -1082,8 +1085,8 @@ export class RpgView {
     this.aimingSpellSlot = slotIndex;
     this._touchAiming = false;
     const slot = this.engine.spellSlots[slotIndex];
-    // For self_3x3 spells (Onda Repulsora), immediately preview the 3x3 around the player
-    if ((slot?.def?.targetMode === 'self_3x3' || slot?.def?.targetMode === 'self') && this.engine.player) {
+    // For self_3x3 / self_5x5 spells (Onda Repulsora / Paradoja Temporal), immediately preview around the player
+    if ((slot?.def?.targetMode === 'self_3x3' || slot?.def?.targetMode === 'self_5x5' || slot?.def?.targetMode === 'self') && this.engine.player) {
       this.hoverSquare = { r: this.engine.player.r, c: this.engine.player.c };
     } else {
       this.hoverSquare = null;
@@ -1180,7 +1183,7 @@ export class RpgView {
     if (this._touchAiming) return;
     if (this.aimingSpellSlot !== null) {
       const slot = this.engine?.spellSlots?.[this.aimingSpellSlot];
-      if ((slot?.def?.targetMode === 'self_3x3' || slot?.def?.targetMode === 'self') && this.engine?.player) {
+      if ((slot?.def?.targetMode === 'self_3x3' || slot?.def?.targetMode === 'self_5x5' || slot?.def?.targetMode === 'self') && this.engine?.player) {
         this.hoverSquare = { r: this.engine.player.r, c: this.engine.player.c };
       } else {
         this.hoverSquare = null;
@@ -1503,6 +1506,18 @@ export class RpgView {
       );
     }
 
+    // 0A4. Friendly Seismic Eruption Embers (2.0s burning orange tiles that damage enemies)
+    if (this.engine.playerEmberTiles && this.engine.playerEmberTiles.size > 0) {
+      for (const ember of this.engine.playerEmberTiles.values()) {
+        const ex = ember.c * 100;
+        const ey = ember.r * 100;
+        const op = Math.min(0.85, 0.35 + (ember.ttl / 2.0) * 0.5);
+        parts.push(
+          `<rect x="${ex + 6}" y="${ey + 6}" width="88" height="88" rx="10" fill="rgba(234, 88, 12, ${(op * 0.4).toFixed(2)})" stroke="#fb923c" stroke-width="4" stroke-dasharray="10 6" opacity="${op.toFixed(2)}" />`
+        );
+      }
+    }
+
     // 0B. 1-Hit Breakable Ice Blocks (from El Soberano de la Avalancha)
     for (let i = 0; i < this.engine.iceBlocks.length; i++) {
       const blk = this.engine.iceBlocks[i];
@@ -1561,7 +1576,9 @@ export class RpgView {
       const activeSlot = this.engine.spellSlots[this.aimingSpellSlot];
       const aimSq =
         this.hoverSquare ||
-        (activeSlot?.def?.targetMode === 'self_3x3' || activeSlot?.def?.targetMode === 'self'
+        (activeSlot?.def?.targetMode === 'self_3x3' ||
+        activeSlot?.def?.targetMode === 'self_5x5' ||
+        activeSlot?.def?.targetMode === 'self'
           ? { r: p.r, c: p.c }
           : null);
 

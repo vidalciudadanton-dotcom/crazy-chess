@@ -6178,7 +6178,7 @@ body {
 
 .rpg-tree-viewport {
   width: 100%;
-  height: 430px;
+  height: 470px;
   overflow: auto;
   -webkit-overflow-scrolling: touch;
   touch-action: pan-x pan-y;
@@ -6191,8 +6191,8 @@ body {
 .rpg-tree-canvas {
   position: relative;
   width: 100%;
-  min-width: 540px;
-  height: 420px;
+  min-width: 680px;
+  height: 520px;
   transform-origin: center center;
   transition: transform 140ms ease;
 }

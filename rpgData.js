@@ -1630,13 +1630,13 @@ export const RPG_UPGRADE_NODES = [
     desc: 'Única mejora de vida del modo (+1 HP, máximo absoluto 2 HP). Abre todas las ramas del árbol.',
   },
 
-  // Branch 1: Precisión y Fuerza Contenida (Left, Crimson)
+  // Branch 1: Precisión y Fuerza Contenida (Left, Crimson — up to 8 base ATK, ZERO extra HP)
   {
     id: 'step_tempo',
     name: 'Paso Firme',
     branch: 'power',
     icon: '💨',
-    x: 31,
+    x: 34,
     y: 52,
     requires: 'hp_1',
     maxRank: 1,
@@ -1650,8 +1650,8 @@ export const RPG_UPGRADE_NODES = [
     name: 'Filo Real',
     branch: 'power',
     icon: '⚔️',
-    x: 20,
-    y: 36,
+    x: 24,
+    y: 38,
     requires: 'step_tempo',
     maxRank: 1,
     baseCost: 6,
@@ -1664,8 +1664,8 @@ export const RPG_UPGRADE_NODES = [
     name: 'Acero Templado',
     branch: 'power',
     icon: '🗡️',
-    x: 10,
-    y: 24,
+    x: 15,
+    y: 27,
     requires: 'atk_1',
     maxRank: 2,
     baseCost: 6,
@@ -1674,12 +1674,40 @@ export const RPG_UPGRADE_NODES = [
     desc: '+1 ATK permanente por rango para el midgame (Bioma 2).',
   },
   {
+    id: 'atk_4',
+    name: 'Temple Volcánico',
+    branch: 'power',
+    icon: '🌋',
+    x: 8,
+    y: 16,
+    requires: 'atk_2',
+    maxRank: 2,
+    baseCost: 7,
+    costStep: 3,
+    effect: { atk: 1 },
+    desc: '+1 ATK permanente por rango (Anillo Exterior · Biomas 4–5).',
+  },
+  {
+    id: 'atk_5',
+    name: 'Filo del Arquitecto',
+    branch: 'power',
+    icon: '👑',
+    x: 18,
+    y: 7,
+    requires: 'atk_4',
+    maxRank: 2,
+    baseCost: 9,
+    costStep: 4,
+    effect: { atk: 1 },
+    desc: '+1 ATK permanente por rango (eleva el tope base del árbol hasta 8 ATK).',
+  },
+  {
     id: 'tempo_edge',
     name: 'Ritmo de Combate',
     branch: 'power',
     icon: '🔥',
-    x: 35,
-    y: 24,
+    x: 36,
+    y: 26,
     requires: 'atk_1',
     maxRank: 2,
     baseCost: 4,
@@ -1692,14 +1720,28 @@ export const RPG_UPGRADE_NODES = [
     name: 'Maestría de Combo',
     branch: 'power',
     icon: '💥',
-    x: 26,
-    y: 10,
+    x: 28,
+    y: 14,
     requires: 'tempo_edge',
     maxRank: 1,
     baseCost: 8,
     costStep: 0,
     effect: { comboCharges: 1, comboWindowDelta: 0.2 },
     desc: '+1 carga de Combo y +0.20 s a la ventana de Combo.',
+  },
+  {
+    id: 'power_cdr',
+    name: 'Eco de Forja',
+    branch: 'power',
+    icon: '✨',
+    x: 39,
+    y: 7,
+    requires: 'combo_master',
+    maxRank: 2,
+    baseCost: 6,
+    costStep: 3,
+    effect: { spellCooldownMult: -0.06 },
+    desc: '-6 % al Cooldown de todos los Hechizos por rango (Anillo Exterior).',
   },
 
   // Branch 2: Agilidad y Patrones (Right, Cyan)
@@ -1708,7 +1750,7 @@ export const RPG_UPGRADE_NODES = [
     name: 'Paso Ligero',
     branch: 'agility',
     icon: '⚡',
-    x: 69,
+    x: 66,
     y: 52,
     requires: 'hp_1',
     maxRank: 3,
@@ -1722,8 +1764,8 @@ export const RPG_UPGRADE_NODES = [
     name: 'Cadena de Golpes',
     branch: 'agility',
     icon: '⛓️',
-    x: 80,
-    y: 34,
+    x: 76,
+    y: 38,
     requires: 'cd_1',
     maxRank: 1,
     baseCost: 5,
@@ -1736,7 +1778,7 @@ export const RPG_UPGRADE_NODES = [
     name: 'Ritmo Fluido',
     branch: 'agility',
     icon: '⏱️',
-    x: 86,
+    x: 80,
     y: 56,
     requires: 'combo_1',
     maxRank: 2,
@@ -1746,12 +1788,40 @@ export const RPG_UPGRADE_NODES = [
     desc: '+0.15 s a la ventana de Combo por rango.',
   },
   {
+    id: 'move_camel',
+    name: 'Salto de Camello',
+    branch: 'agility',
+    icon: '🐪',
+    x: 92,
+    y: 44,
+    requires: 'combo_win',
+    maxRank: 1,
+    baseCost: 9,
+    costStep: 0,
+    effect: { camelJump: true },
+    desc: 'Desbloquea el salto en L largo de Camello (3×1) sobre piezas y obstáculos.',
+  },
+  {
+    id: 'agility_master',
+    name: 'Vértigo Crono',
+    branch: 'agility',
+    icon: '🌪️',
+    x: 88,
+    y: 70,
+    requires: 'combo_win',
+    maxRank: 2,
+    baseCost: 6,
+    costStep: 3,
+    effect: { cooldownDelta: -0.05, comboWindowDelta: 0.2 },
+    desc: '-0.05 s al Cooldown base y +0.20 s a la ventana de Combo por rango.',
+  },
+  {
     id: 'move_ortho2',
     name: 'Zancada Real',
     branch: 'agility',
     icon: '➕',
-    x: 68,
-    y: 18,
+    x: 64,
+    y: 26,
     requires: 'combo_1',
     maxRank: 1,
     baseCost: 6,
@@ -1764,8 +1834,8 @@ export const RPG_UPGRADE_NODES = [
     name: 'Corte Diagonal',
     branch: 'agility',
     icon: '✖️',
-    x: 85,
-    y: 12,
+    x: 74,
+    y: 14,
     requires: 'move_ortho2',
     maxRank: 1,
     baseCost: 7,
@@ -1773,15 +1843,29 @@ export const RPG_UPGRADE_NODES = [
     effect: { diagRange: 2 },
     desc: 'Desbloquea saltos diagonales de 2 casillas.',
   },
+  {
+    id: 'move_ortho3',
+    name: 'Embiste de Torre',
+    branch: 'agility',
+    icon: '🏰',
+    x: 88,
+    y: 12,
+    requires: 'move_diag2',
+    maxRank: 1,
+    baseCost: 10,
+    costStep: 0,
+    effect: { orthoRange: 3 },
+    desc: 'Desbloquea el salto largo de 3 casillas en línea recta ortogonal.',
+  },
 
-  // Branch 3: Control y Reflejos (Bottom, Emerald — ZERO extra HP)
+  // Branch 3: Hechizos y Maestría Arcana (Bottom, Emerald — ZERO extra HP)
   {
     id: 'cd_2',
     name: 'Reflejos de Acero',
     branch: 'vitality',
     icon: '🌀',
-    x: 37,
-    y: 84,
+    x: 38,
+    y: 78,
     requires: 'hp_1',
     maxRank: 2,
     baseCost: 4,
@@ -1794,8 +1878,8 @@ export const RPG_UPGRADE_NODES = [
     name: 'Foco Táctico',
     branch: 'vitality',
     icon: '🎯',
-    x: 63,
-    y: 84,
+    x: 62,
+    y: 78,
     requires: 'hp_1',
     maxRank: 2,
     baseCost: 4,
@@ -1808,8 +1892,8 @@ export const RPG_UPGRADE_NODES = [
     name: 'Celeridad Arcana',
     branch: 'vitality',
     icon: '🔮',
-    x: 20,
-    y: 82,
+    x: 22,
+    y: 78,
     requires: 'cd_2',
     maxRank: 2,
     baseCost: 3,
@@ -1822,14 +1906,42 @@ export const RPG_UPGRADE_NODES = [
     name: 'Flujo de Maná',
     branch: 'vitality',
     icon: '⏳',
-    x: 80,
-    y: 82,
+    x: 78,
+    y: 78,
     requires: 'combo_win_2',
     maxRank: 3,
     baseCost: 3,
     costStep: 2,
     effect: { spellCooldownMult: -0.08 },
     desc: '-8 % al tiempo de Cooldown de todos los Hechizos por rango.',
+  },
+  {
+    id: 'arcane_combo_refund',
+    name: 'Resonancia de Combo',
+    branch: 'vitality',
+    icon: '⚡',
+    x: 28,
+    y: 92,
+    requires: 'spell_power',
+    maxRank: 1,
+    baseCost: 10,
+    costStep: 0,
+    effect: { spellRefundsComboCharge: true },
+    desc: 'Al lanzar cualquier Hechizo recuperas +1 carga de Combo al instante.',
+  },
+  {
+    id: 'arcane_chain_cdr',
+    name: 'Sinergia Arcana',
+    branch: 'vitality',
+    icon: '💫',
+    x: 72,
+    y: 92,
+    requires: 'spell_haste',
+    maxRank: 1,
+    baseCost: 10,
+    costStep: 0,
+    effect: { spellCastsReduceOtherCdSec: 1.0 },
+    desc: 'Al lanzar un Hechizo se reduce en 1.0 s el Cooldown de tus demás hechizos.',
   },
 ];
 
@@ -2013,6 +2125,149 @@ export const RPG_SHOP_ITEMS = [
     },
     summary: '+2 Cargas Combo · +0.30 s Ventana · Golpes en combo escarchan · -0.25 s CD tras combo 2+',
   },
+
+  // Bioma 4: Volcán y Forja Fundida (Weapon +4 ATK, Intermediate Relic keeping +2 Combo with magma pulse)
+  {
+    id: 'volcano_hammer',
+    name: 'Martillo de Obsidiana',
+    slot: 'weapon',
+    biomeIndex: 4,
+    price: 680,
+    icon: '🔨',
+    stats: { atk: 4, cooldownDelta: -0.06 },
+    summary: '+4 ATK · -0.06 s Cooldown',
+  },
+  {
+    id: 'volcano_plate',
+    name: 'Coraza de Escoria',
+    slot: 'armor',
+    biomeIndex: 4,
+    price: 720,
+    icon: '🛡️',
+    stats: { cooldownDelta: -0.1, magmaImmune: true },
+    summary: '-0.10 s CD · Inmune a brasas de magma',
+  },
+  {
+    id: 'volcano_ring',
+    name: 'Anillo de Brasa',
+    slot: 'ring',
+    biomeIndex: 4,
+    price: 700,
+    icon: '🔥',
+    stats: { comboWindowDelta: 0.35, spellCooldownMult: -0.18 },
+    summary: '+0.35 s Ventana Combo · -18 % CD Hechizos',
+  },
+  {
+    id: 'volcano_relic',
+    name: 'Corazón de Magma Forjado',
+    slot: 'relic',
+    biomeIndex: 4,
+    price: 860,
+    icon: '🌋',
+    stats: {
+      comboCharges: 2,
+      comboWindowDelta: 0.55,
+      cooldownDelta: -0.12,
+      comboMicroPauseDelta: -0.04,
+      relicMagmaPulse: true,
+    },
+    summary: '+2 Cargas Combo · +0.55 s Ventana · -0.12 s CD · Pulso ígneo tras combo 3+',
+  },
+
+  // Bioma 5: Abismo Sumergido (Weapon +5 ATK, Tier-3 Combo Relic: +3 Combo Charges)
+  {
+    id: 'abyss_trident',
+    name: 'Tridente del Abismo',
+    slot: 'weapon',
+    biomeIndex: 5,
+    price: 1150,
+    icon: '🔱',
+    stats: { atk: 5, cooldownDelta: -0.08 },
+    summary: '+5 ATK · -0.08 s Cooldown',
+  },
+  {
+    id: 'abyss_mantle',
+    name: 'Manto de Coral Negro',
+    slot: 'armor',
+    biomeIndex: 5,
+    price: 1200,
+    icon: '🪸',
+    stats: { cooldownDelta: -0.12, comboWindowDelta: 0.25 },
+    summary: '-0.12 s CD · +0.25 s Ventana Combo',
+  },
+  {
+    id: 'abyss_ring',
+    name: 'Sortija Bioluminiscente',
+    slot: 'ring',
+    biomeIndex: 5,
+    price: 1180,
+    icon: '💧',
+    stats: { comboWindowDelta: 0.4, spellCooldownMult: -0.22 },
+    summary: '+0.40 s Ventana Combo · -22 % CD Hechizos',
+  },
+  {
+    id: 'abyss_relic',
+    name: 'Corona de las Corrientes Abisales',
+    slot: 'relic',
+    biomeIndex: 5,
+    price: 1450,
+    icon: '🌊',
+    stats: {
+      comboCharges: 3,
+      comboWindowDelta: 0.6,
+      cooldownDelta: -0.14,
+      comboMicroPauseDelta: -0.05,
+    },
+    summary: '+3 Cargas Combo · +0.60 s Ventana · -0.14 s CD · Saltos ultrarrápidos',
+  },
+
+  // Bioma 6: Ciudadela Mecánica (Weapon +6 ATK, Intermediate Relic keeping +3 Combo + 0.5s spell CDR on combo close)
+  {
+    id: 'clockwork_blade',
+    name: 'Espada del Arquitecto',
+    slot: 'weapon',
+    biomeIndex: 6,
+    price: 1750,
+    icon: '⚙️',
+    stats: { atk: 6, cooldownDelta: -0.1 },
+    summary: '+6 ATK · -0.10 s Cooldown',
+  },
+  {
+    id: 'clockwork_chassis',
+    name: 'Armadura de Latón Crono',
+    slot: 'armor',
+    biomeIndex: 6,
+    price: 1800,
+    icon: '🛡️',
+    stats: { cooldownDelta: -0.14, iceImmune: true, magmaImmune: true },
+    summary: '-0.14 s CD · Inmune a hielo y magma',
+  },
+  {
+    id: 'clockwork_ring',
+    name: 'Engranaje de Precisión',
+    slot: 'ring',
+    biomeIndex: 6,
+    price: 1780,
+    icon: '⏱️',
+    stats: { comboWindowDelta: 0.45, spellCooldownMult: -0.25 },
+    summary: '+0.45 s Ventana Combo · -25 % CD Hechizos',
+  },
+  {
+    id: 'clockwork_relic',
+    name: 'Cronómetro Perpetuo del Arquitecto',
+    slot: 'relic',
+    biomeIndex: 6,
+    price: 2200,
+    icon: '⏳',
+    stats: {
+      comboCharges: 3,
+      comboWindowDelta: 0.75,
+      cooldownDelta: -0.18,
+      comboMicroPauseDelta: -0.05,
+      comboFinishSpellCdRefundSec: 0.5,
+    },
+    summary: '+3 Cargas Combo · +0.75 s Ventana · -0.18 s CD · -0.5 s CD Hechizos al cerrar combo',
+  },
 ];
 
 export function getRpgShopItem(id) {
@@ -2072,10 +2327,16 @@ export function computeRpgPlayerStats(save) {
     knockback: 1,
     orthoRange: 1,
     diagRange: 1,
+    camelJump: false,
     iceImmune: false,
+    magmaImmune: false,
     relicFrostCombo: false,
+    relicMagmaPulse: false,
     comboFinishCdRefundSec: 0,
+    comboFinishSpellCdRefundSec: 0,
     spellCooldownMult: 1,
+    spellRefundsComboCharge: false,
+    spellCastsReduceOtherCdSec: 0,
   };
 
   if (!save) return out;
@@ -2089,11 +2350,17 @@ export function computeRpgPlayerStats(save) {
     if (eff.comboWindowDelta) out.comboWindowSec += eff.comboWindowDelta * mult;
     if (eff.comboMicroPauseDelta) out.comboMicroPauseSec += eff.comboMicroPauseDelta * mult;
     if (eff.comboFinishCdRefundSec) out.comboFinishCdRefundSec += eff.comboFinishCdRefundSec * mult;
+    if (eff.comboFinishSpellCdRefundSec) out.comboFinishSpellCdRefundSec += eff.comboFinishSpellCdRefundSec * mult;
     if (eff.spellCooldownMult) out.spellCooldownMult += eff.spellCooldownMult * mult;
+    if (eff.spellCastsReduceOtherCdSec) out.spellCastsReduceOtherCdSec += eff.spellCastsReduceOtherCdSec * mult;
     if (eff.orthoRange) out.orthoRange = Math.max(out.orthoRange, eff.orthoRange);
     if (eff.diagRange) out.diagRange = Math.max(out.diagRange, eff.diagRange);
+    if (eff.camelJump) out.camelJump = true;
     if (eff.iceImmune) out.iceImmune = true;
+    if (eff.magmaImmune) out.magmaImmune = true;
     if (eff.relicFrostCombo) out.relicFrostCombo = true;
+    if (eff.relicMagmaPulse) out.relicMagmaPulse = true;
+    if (eff.spellRefundsComboCharge) out.spellRefundsComboCharge = true;
   };
 
   // 1. Radial Upgrade Tree bonuses (clamped to current node maxRank for save compatibility)
@@ -2110,16 +2377,17 @@ export function computeRpgPlayerStats(save) {
     if (item) applyBonus(item.stats, 1);
   }
 
-  // Strict tactical caps: absolute max 2 HP, scalable mid/late ATK, fixed 1 Knockback, scalable Combo Charges (Tree + Relics)
+  // Strict tactical caps: absolute max 2 HP, scalable ATK (up to 8 base tree + weapons), fixed 1 Knockback
   out.maxHp = Math.max(1, Math.min(2, Math.round(out.maxHp)));
   out.atk = Math.max(1, Math.min(30, Math.round(out.atk)));
   out.knockback = 1;
-  out.comboCharges = Math.max(1, Math.min(8, Math.round(out.comboCharges)));
+  out.comboCharges = Math.max(1, Math.min(9, Math.round(out.comboCharges)));
   out.cooldownSec = Number(Math.max(0.25, out.cooldownSec).toFixed(2));
-  out.comboWindowSec = Number(Math.max(1.0, Math.min(3.0, out.comboWindowSec)).toFixed(2));
+  out.comboWindowSec = Number(Math.max(1.0, Math.min(3.6, out.comboWindowSec)).toFixed(2));
   out.comboMicroPauseSec = Number(Math.max(0.05, out.comboMicroPauseSec).toFixed(2));
   out.comboFinishCdRefundSec = Number(Math.max(0, Math.min(0.6, out.comboFinishCdRefundSec)).toFixed(2));
-  out.spellCooldownMult = Number(Math.max(0.55, Math.min(1, out.spellCooldownMult)).toFixed(2));
+  out.comboFinishSpellCdRefundSec = Number(Math.max(0, Math.min(2.0, out.comboFinishSpellCdRefundSec)).toFixed(2));
+  out.spellCooldownMult = Number(Math.max(0.45, Math.min(1, out.spellCooldownMult)).toFixed(2));
 
   return out;
 }
@@ -2206,6 +2474,47 @@ export const RPG_SPELLS = [
     color: '#facc15',
     castSummary: 'Objetivo: cualquier casilla · Cruz amplia (+) de radio 3',
     desc: 'Descarga un haz sagrado en cruz amplia (+) que inflige 200 % de tu ATK en la zona (ideal para golpear varias casillas de un Boss a la vez).',
+  },
+  // 3 Advanced Spells (Biomes 4-6 Mana Cores)
+  {
+    id: 'seismic_eruption',
+    name: 'Erupción Sísmica',
+    shortName: 'Erupción',
+    icon: '🌋',
+    coreCost: 3,
+    cooldownSec: 11.0,
+    atkMult: 1.5,
+    outerAtkMult: 1.0,
+    targetMode: 'any_cell',
+    color: '#ea580c',
+    castSummary: 'Objetivo: cualquier casilla · 3×3 + cruz extendida · Brasas 2 s',
+    desc: 'Detona un área 3×3 con cruz extendida (150 % ATK en el centro y 100 % ATK alrededor), dejando brasas activas durante 2 s que queman a los enemigos.',
+  },
+  {
+    id: 'leviathan_tide',
+    name: 'Marea del Leviatán',
+    shortName: 'Marea Lev.',
+    icon: '🌊',
+    coreCost: 4,
+    cooldownSec: 12.0,
+    atkMult: 1.6,
+    targetMode: 'row_or_col',
+    color: '#06b6d4',
+    castSummary: 'Objetivo: cualquier fila (1×8) o columna (8×1) · 160 % ATK + KB 1',
+    desc: 'Barre una fila o columna completa del tablero infligiendo 160 % de tu ATK y empujando 1 casilla a los enemigos movibles alcanzados.',
+  },
+  {
+    id: 'temporal_paradox',
+    name: 'Paradoja Temporal',
+    shortName: 'Paradoja',
+    icon: '⏳',
+    coreCost: 5,
+    cooldownSec: 16.0,
+    atkMult: 1.25,
+    targetMode: 'self_5x5',
+    color: '#60a5fa',
+    castSummary: 'Objetivo: cualquier casilla del 5×5 · Stun 1.5 s + Reinicio Combo',
+    desc: 'Pulso crono 5×5 alrededor del jugador (125 % ATK) que aturde 1.5 s a todos los enemigos y Bosses en el área y reinicia al instante tus cargas de combo.',
   },
 ];
 
