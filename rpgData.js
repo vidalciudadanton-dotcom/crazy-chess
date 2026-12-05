@@ -1198,7 +1198,7 @@ export const RPG_EQUIPMENT_SLOTS = [
 ];
 
 export const RPG_SHOP_ITEMS = [
-  // Bioma 1: Campo (ZERO +HP on all items, tightly balanced tactical bonuses)
+  // Bioma 1: Campo (ZERO +HP on all items; only Weapons grant +ATK: B1 +1, B2 +2, B3 +3)
   {
     id: 'field_blade',
     name: 'Espada de Prado',
@@ -1206,8 +1206,8 @@ export const RPG_SHOP_ITEMS = [
     biomeIndex: 1,
     price: 45,
     icon: '🗡️',
-    stats: { cooldownDelta: -0.04 },
-    summary: '-0.04 s Cooldown',
+    stats: { atk: 1 },
+    summary: '+1 ATK',
   },
   {
     id: 'field_boots',
@@ -1266,10 +1266,10 @@ export const RPG_SHOP_ITEMS = [
     name: 'Anillo Solar',
     slot: 'ring',
     biomeIndex: 2,
-    price: 155,
+    price: 150,
     icon: '☀️',
-    stats: { atk: 1, comboWindowDelta: 0.25 },
-    summary: '+1 ATK · +0.25 s Ventana Combo',
+    stats: { comboWindowDelta: 0.25, cooldownDelta: -0.04 },
+    summary: '+0.25 s Ventana Combo · -0.04 s Cooldown',
   },
   {
     id: 'desert_relic',
@@ -1288,7 +1288,7 @@ export const RPG_SHOP_ITEMS = [
     summary: '+1 Carga Combo · +0.40 s Ventana · -0.08 s CD · -0.15 s CD tras combo 2+',
   },
 
-  // Bioma 3: Nieve / Tundra (Lategame ATK scaling + Tier-2 Combo Relic)
+  // Bioma 3: Nieve / Tundra (Lategame Weapon +3 ATK + Tier-2 Combo Relic)
   {
     id: 'snow_greatsword',
     name: 'Mandoble de Avalancha',
@@ -1296,8 +1296,8 @@ export const RPG_SHOP_ITEMS = [
     biomeIndex: 3,
     price: 340,
     icon: '❄️',
-    stats: { atk: 4, cooldownDelta: -0.05 },
-    summary: '+4 ATK · -0.05 s Cooldown',
+    stats: { atk: 3, cooldownDelta: -0.05 },
+    summary: '+3 ATK · -0.05 s Cooldown',
   },
   {
     id: 'snow_aegis',
@@ -1316,8 +1316,8 @@ export const RPG_SHOP_ITEMS = [
     biomeIndex: 3,
     price: 360,
     icon: '💎',
-    stats: { atk: 2, cooldownDelta: -0.06, comboWindowDelta: 0.25 },
-    summary: '+2 ATK · -0.06 s Cooldown · +0.25 s Ventana Combo',
+    stats: { cooldownDelta: -0.06, comboWindowDelta: 0.25 },
+    summary: '-0.06 s Cooldown · +0.25 s Ventana Combo',
   },
   {
     id: 'snow_relic',
