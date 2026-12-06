@@ -1430,9 +1430,15 @@ export class RpgView {
   _getSquareFromClientPoint(clientX, clientY) {
     if (!this.boardEl) return null;
     const rect = this.boardEl.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return null;
-    const c = Math.floor(((clientX - rect.left) / rect.width) * 8);
-    const r = Math.floor(((clientY - rect.top) / rect.height) * 8);
+    const bl = this.boardEl.clientLeft || 0;
+    const bt = this.boardEl.clientTop || 0;
+    const innerLeft = rect.left + bl;
+    const innerTop = rect.top + bt;
+    const innerWidth = rect.width - bl * 2;
+    const innerHeight = rect.height - bt * 2;
+    if (innerWidth <= 0 || innerHeight <= 0) return null;
+    const c = Math.floor(((clientX - innerLeft) / innerWidth) * 8);
+    const r = Math.floor(((clientY - innerTop) / innerHeight) * 8);
     if (r < 0 || r > 7 || c < 0 || c > 7) return null;
     return { r, c };
   }

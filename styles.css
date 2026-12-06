@@ -5503,9 +5503,11 @@ body {
 
 .rpg-board-wrap {
   position: relative;
-  width: var(--board-size);
-  height: var(--board-size);
+  width: min(var(--board-size), 100%);
   max-width: 100%;
+  aspect-ratio: 1 / 1;
+  height: auto;
+  box-sizing: border-box;
 }
 
 .rpg-board-frame {
@@ -5513,12 +5515,33 @@ body {
   height: 100% !important;
   aspect-ratio: 1 / 1;
   position: relative;
+  padding: 0;
+  box-sizing: border-box;
   touch-action: manipulation !important;
 }
 
 .rpg-board {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-template-rows: repeat(8, minmax(0, 1fr));
+  position: relative;
   cursor: pointer;
   touch-action: manipulation !important;
+}
+
+.rpg-board .board-square {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  aspect-ratio: auto;
+  box-sizing: border-box;
 }
 
 .rpg-overlay-svg {
@@ -5526,6 +5549,11 @@ body {
   inset: 0;
   width: 100%;
   height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: block;
+  box-sizing: border-box;
   pointer-events: none;
   z-index: 25;
 }
@@ -5533,6 +5561,12 @@ body {
 .rpg-entities-layer {
   position: absolute;
   inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  box-sizing: border-box;
   pointer-events: none;
   z-index: 30;
   overflow: hidden;
@@ -5544,14 +5578,25 @@ body {
   left: 0;
   width: 12.5%;
   height: 12.5%;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
   will-change: transform;
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .rpg-entity .piece-svg {
-  width: 92%;
-  height: 92%;
+  width: 88%;
+  height: 88%;
+  max-width: 100%;
+  max-height: 100%;
+  display: block;
+  margin: 0;
+  flex-shrink: 0;
   filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.55));
 }
 
@@ -5781,14 +5826,20 @@ body {
     gap: 12px;
   }
 
+  .rpg-board-stage {
+    width: 100%;
+  }
+
   .rpg-board-wrap,
-  .rpg-cd-strip {
-    width: var(--board-size);
+  .rpg-cd-strip,
+  .rpg-boss-bar-wrap {
+    width: min(var(--board-size), 100%);
     max-width: 100%;
   }
 
   .rpg-board-wrap {
-    height: var(--board-size);
+    aspect-ratio: 1 / 1;
+    height: auto;
   }
 }
 
@@ -7159,11 +7210,15 @@ body {
 
 .rpg-hero-sprite-wrap {
   position: relative;
-  width: 94%;
-  height: 94%;
+  width: 92%;
+  height: 92%;
+  max-width: 100%;
+  max-height: 100%;
+  margin: 0;
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
   pointer-events: none;
   z-index: 1;
 }
@@ -7171,6 +7226,9 @@ body {
 .rpg-board-hero-svg {
   width: 100%;
   height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  margin: 0;
   display: block;
   image-rendering: pixelated;
   pointer-events: none;
